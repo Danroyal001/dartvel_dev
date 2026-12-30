@@ -15,10 +15,11 @@ import 'dart:isolate';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 
+import 'capture_answers.dart';
 import 'semantic_html.dart';
 import 'semantics_capture.dart' show dvSemanticsPathFor;
 import 'package:dartvel_core/dartvel.dart'
-    show DVHosts, DVLayoutFont, DVSsrThemePage, dvSsrFirstLayoutWithTheme, dvSsrFirstThemeFromPages;
+    show DVHosts, DVLayoutFont, DVSsrThemePage, dvMarkCaptureData, dvSsrFirstLayoutWithTheme, dvSsrFirstThemeFromPages;
 import 'package:yaml/yaml.dart' show loadYaml;
 
 import 'ssr_first_capture.dart'
@@ -37,8 +38,13 @@ String? dvRouteSemanticHtml(
   final String html = dvSemanticHtml(DVSemanticNode.listFromJson(file.readAsStringSync()),
       ownHost: dvOwnHostCheck(root));
   if (html.trim().isEmpty) return null;
-  if (!ssrFirst) return html;
-  return dvApplySsrFirstLayout(root, route, html, fonts);
+  // What the page drew from the project's capture answers is marked, so the
+  // server says it only where the request's page data does (gap H12).
+  final DVCaptureAnswers? answers = DVCaptureAnswers.load(root);
+  final List<String> data = answers?.values ?? const <String>[];
+  final List<String> ids = answers?.ids ?? const <String>[];
+  if (!ssrFirst) return dvMarkCaptureData(html, data, ids: ids);
+  return dvMarkCaptureData(dvApplySsrFirstLayout(root, route, html, fonts), data, ids: ids);
 }
 
 /// [dvRouteSemanticHtml] for every one of [routes], on up to [workers]
@@ -124,6 +130,7 @@ String dvRouteDocumentKey(
   file('pubspec', p.join(root, 'pubspec.yaml'));
   file('tree', dvSemanticsPathFor(root, route));
   file('layout', dvLayoutCapturePathFor(root, route));
+  file('answers', p.join(root, dvCaptureAnswersFolder, dvCaptureAnswersFile));
   return sha256.convert(parts).toString();
 }
 
@@ -362,6 +369,16 @@ Future<({Map<String, String?> documents, String? theme})> dvRouteDocumentsAndThe
 /// and its theme part, as the theme reads it: none without a tree, with an
 /// empty tree, or without a readable layout capture with widths.
 ({String? document, DVSsrThemePage? theme}) _documentAndThemePart(
+    String root, String route, Map<String, List<DVLayoutFont>> fonts) {
+  // What the page drew from the capture answers is marked, as in
+  // [dvRouteSemanticHtml]: this is the document the binary serves.
+  final ({String? document, DVSsrThemePage? theme}) part = _unmarkedDocumentAndThemePart(root, route, fonts);
+  final String? document = part.document;
+  if (document == null) return part;
+  return (document: dvMarkCaptureData(document, DVCaptureAnswers.load(root)?.values ?? const <String>[], ids: DVCaptureAnswers.load(root)?.ids ?? const <String>[]), theme: part.theme);
+}
+
+({String? document, DVSsrThemePage? theme}) _unmarkedDocumentAndThemePart(
     String root, String route, Map<String, List<DVLayoutFont>> fonts) {
   final File tree = File(dvSemanticsPathFor(root, route));
   if (!tree.existsSync()) return (document: null, theme: null);

@@ -1,4 +1,4 @@
-## 3.50.14 — 2026-12-29
+## 3.50.14 — 2026-12-30
 
 - One page pipeline for `dartvel dev --release` and the web-server binary (`dvServePage`) with the page Content-Security-Policy on every reply (a repeat-visit `304` included); texted one-time codes fill themselves in (WebOTP, Android SMS User Consent); Studio's records list is one shared table (pages, sorting, search, filters, bulk actions); new first-party modules `dartvel_blog`, `dartvel_comments`, `dartvel_contact` and `dartvel_gallery` and a site template; backups and restore (CLI and Studio), automatic rollback of a failed deploy, a one-command server installer, spam protection for forms, a content API, translations, activity and Redirects screens in Studio, a content workflow, form fixes and two-factor sign-in checks in Rust. See the root CHANGELOG.md.
 

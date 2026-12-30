@@ -13,11 +13,13 @@ import 'dart:convert';
 
 import 'document_slots.dart' show dvBodyEndInsertionPoint;
 import 'minify.dart';
-import 'module_marks.dart' show dvWithoutSwitchedOffModules;
+import 'module_marks.dart' show dvSwitchedOffModuleIds, dvWithOffModulesMarked, dvWithoutSwitchedOffModules;
 import 'page_data.dart' show dvApplyFavicon;
+import 'capture_data.dart';
 import 'page_text.dart';
 import 'seo_head.dart';
 import 'structured_data.dart';
+import 'page_rows.dart' show dvAlignCaptureData;
 
 /// The absolute URL for a route.
 String dvStaticCanonical(String siteUrl, String route) {
@@ -163,6 +165,7 @@ class DVRoutePage {
     this.html,
     this.text = const <String>[],
     this.structuredData,
+    this.confirmed = '',
   });
 
   factory DVRoutePage.fromJson(Map<String, Object?> json) => DVRoutePage(
@@ -232,6 +235,11 @@ class DVRoutePage {
   /// same spot, so a page never carries two.
   final Map<String, Object?>? structuredData;
 
+  /// The words the request's own page data says: the runs of [html] drawn
+  /// from the project's capture answers that are served (capture_data.dart).
+  /// Only known at request time, so never written to the manifest.
+  final String confirmed;
+
   /// The same page at [path], for a route matched by a pattern, and on the
   /// site at [siteUrl] when one is given: a host of `dartvel.hosts` shows a
   /// route at its own path on its own origin.
@@ -256,7 +264,40 @@ class DVRoutePage {
           html: html,
           text: text,
           structuredData: structuredData,
+          confirmed: confirmed,
         );
+
+  /// This page saying the request's values where the build captured the
+  /// sample's: [sample] is the project's capture answers, [request] the
+  /// same endpoints read as the request's own visitor (dvAlignCaptureData).
+  /// This page as it is when the two cannot be lined up: what it says from
+  /// the sample is then left out as it always was (capture_data.dart).
+  DVRoutePage saying(Map<String, Object?> sample, Map<String, Object?> request) {
+    final String? captured = html;
+    if (captured == null || sample.isEmpty) return this;
+    final String? said = dvAlignCaptureData(captured, sample, request);
+    if (said == null || said == captured) return this;
+    return DVRoutePage(
+      route: route,
+      title: title,
+      description: description,
+      siteUrl: siteUrl,
+      image: image,
+      imageWidth: imageWidth,
+      imageHeight: imageHeight,
+      siteName: siteName,
+      alternates: alternates,
+      defaultAlternate: defaultAlternate,
+      favicon: favicon,
+      schemaType: schemaType,
+      robots: robots,
+      content: content,
+      html: said,
+      text: text,
+      structuredData: structuredData,
+      confirmed: confirmed,
+    );
+  }
 
   Map<String, Object?> toJson() => <String, Object?>{
         'route': route,
@@ -320,10 +361,14 @@ String dvRenderRoutePage(
   );
   // What a module switched off since the build contributed is left out
   // (module_marks.dart): the page as the app draws it with the module off.
-  final String? captured = page.html == null ? null : dvWithoutSwitchedOffModules(page.html!);
+  // What the capture drew from the project's capture answers is served only
+  // where the request's page data says it (capture_data.dart).
+  final String? captured = page.html == null ? null : dvKeepConfirmedData(dvWithoutSwitchedOffModules(page.html!), page.confirmed);
   final String body;
   if (captured != null && captured.trim().isNotEmpty) {
-    body = dvApplyPageHtml(head, captured, path: documentPath ?? page.route);
+    // The page says which modules are off, so the SSR-first layout moves
+    // what followed their cards to where the app draws it (no gap, no jump).
+    body = dvWithOffModulesMarked(dvApplyPageHtml(head, captured, path: documentPath ?? page.route), dvSwitchedOffModuleIds());
   } else {
     if (page.text.isNotEmpty) onUncaptured?.call(page.route);
     body = dvApplyPageText(head, page.text, path: documentPath ?? page.route);

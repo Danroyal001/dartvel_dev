@@ -29,7 +29,7 @@ dev_dependencies:
   dartvel_cli: ^3.47.0      # keep: it is the generator now
 ```
 
-Keep `build_runner` only if some *other* package's builders need it — a
+Keep `build_runner` only if some *other* package's builders need it: a
 `json_serializable`, a `freezed`, `flutter_vscode`'s controller bindings.
 `dartvel build` and `dartvel dev` still run it for those.
 
@@ -39,7 +39,7 @@ Keep `build_runner` only if some *other* package's builders need it — a
 `lib/dartvel_client/dartvel_client.dart` barrel every page imports, the router,
 each page's body, functional widgets, models, backend functions and config.
 These builders generate only the router, env, config, runtime and page bodies,
-so they cannot start from a clean checkout at all — with no barrel, the first
+so they cannot start from a clean checkout at all. With no barrel, the first
 page's `@DVPage` cannot be resolved and the build stops. Every project on this
 path was really running `dartvel routes` first and build_runner second, and
 keeping two generators in step over one concern is what let three bugs live in
@@ -47,7 +47,7 @@ the build_runner router that `dartvel routes` never had.
 
 ## Still here
 
-The builders — `route_builder`, `router_builder`, `page_body_builder` — are
+The builders (`route_builder`, `router_builder`, `page_body_builder`) are
 unchanged and still `auto_apply: dependents`, so an existing project keeps
 building while it migrates. Removing them outright would have deleted the
 `router.g.dart` they had written into `lib/`, which is a broken project with no

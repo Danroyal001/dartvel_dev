@@ -1,4 +1,4 @@
-@DVCommand.group(name: 'ai', description: 'Leverage Dartvel AI integration helper commands.')
+@DVCommand.group(name: 'ai', description: 'Use AI on your project: export context, check setup, generate code.')
 library;
 
 import 'dart:io';
@@ -26,7 +26,7 @@ class AiCommand extends Command<void> {
   @override
   final String name = 'ai';
   @override
-  final String description = 'Leverage Dartvel AI integration helper commands.';
+  final String description = 'Use AI on your project: export context, check setup, generate code.';
 }
 
 Map<String, Object> _root(String? root) => <String, Object>{if (root != null) 'root': root};

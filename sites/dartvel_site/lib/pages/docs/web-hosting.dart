@@ -450,7 +450,12 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
           'Headings are the text a page marks with semanticHeading(n). '
               'There is nothing to add to a page.',
           'A page that loads its content later still opens at the '
-              'heading: Dartvel looks for it again as the page draws.',
+              'heading: Dartvel looks for it again as the page draws, for '
+              'up to ten seconds.',
+          'Any box can be linked to as well: .anchor(\'comment-42\') on its '
+              'DVModifier gives it the id, and DVDocumentBlock.paragraph(..., '
+              'anchor: \'comment-42\') writes the same id into the page the '
+              'server sends. Each comment is linked this way.',
         ]),
         DocsText(
           'Try it: this button goes to '

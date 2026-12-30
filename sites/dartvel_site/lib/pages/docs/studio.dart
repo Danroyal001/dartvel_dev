@@ -57,8 +57,10 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
         ),
         DocsText(
           'A release build includes Studio only when your pubspec '
-          'asks. A static `dartvel build web` never carries it, since it '
-          'has no server to guard it.',
+          'asks, so an app nobody configured never gains an admin '
+          'endpoint. A project made with `dartvel create` asks: its '
+          'pubspec turns Studio on. A static `dartvel build web` never '
+          'carries it, since it has no server to guard it.',
         ),
         DocsShell(<String>[
           '# pubspec.yaml',
@@ -147,7 +149,10 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   'create, edit and delete. A record has an address, such '
                   'as /__studio/data/Product/p-1. A model with a field marked '
                   '@DVModel.sortOrder() is listed in that order, and its rows '
-                  'are dragged into place, or moved with the arrow keys.',
+                  'are dragged into place, or moved with the arrow keys. A field '
+                  'that refers to another data model is picked from that '
+                  'model\'s records by their title, searched by title or id, '
+                  'and the records table shows it by that title too.',
               'Done for data types and records. There is no privacy-rule '
                   'editor.',
             ],
@@ -351,7 +356,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Every screen is also served as a document: names, counts, '
               'kinds and field schemas, never a record\'s values or a '
               'grant. A printer, a crawler, a reader with scripting off '
-              'and the browser\'s own Ctrl+F read that document.',
+              'and the browser\'s own Ctrl+F read that document. Until '
+              'the app takes over it is on screen in your app\'s fonts '
+              'and colours, light and dark, like any page of the app.',
           'Studio\'s shared controls take focus, answer Enter and Space, '
               'draw a focus ring, and tell a screen reader their role and '
               'name. Layers take Tab, Enter and Space, and palette tiles '
@@ -395,8 +402,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
       children: <Widget>[
         DocsText(
           'Studio Pro is built in the private dartvel_studio_pro '
-          'package and comes with Dartvel Cloud plans, but Dartvel '
-          'Cloud does not deliver it yet. Everything on this page is '
+          'package and comes with Dartvel Cloud plans, but Cloud does not offer it yet. Everything on this page is '
           'free Studio.',
         ),
       ],

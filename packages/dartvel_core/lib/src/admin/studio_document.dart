@@ -14,13 +14,12 @@
 ///
 /// Two things it deliberately does not carry.
 ///
-/// Record values. A model document names the model and its fields and says
-/// how many records it has; the values themselves are fetched by Studio's API
-/// on demand and stay out of the document, which sits in the page source
-/// where anything that can see the screen can read it and Ctrl+F's
-/// `hidden` cannot keep it from a "view source". A field marked
-/// `@DVModel.sensitiveField()` is named and typed like any other: a schema is
-/// not anybody's secret, and a reader who needs the values has Studio.
+/// A sensitive value. A model's document carries the page of records its
+/// address lists (and the record it opens), because the page is served only
+/// to a session Studio admits and is what that person sees on screen anyway;
+/// a field marked `@DVModel.sensitiveField()` is named and typed like any
+/// other, a schema being nobody's secret, but its values never reach the
+/// page source.
 ///
 /// Anything about who may open Studio. The rail lists the Team screen, and
 /// the document says what it is for; the grants behind it are the API's to
@@ -234,6 +233,14 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'push.',
   ),
   DVStudioScreenSpec(
+    id: 'forms',
+    label: 'Forms',
+    summary:
+        'The spam protection every form of this application has: a hidden '
+        'field, the least time a person takes, and a captcha when one is '
+        'chosen, changed without a rebuild.',
+  ),
+  DVStudioScreenSpec(
     id: 'api-keys',
     label: 'API',
     summary:
@@ -421,6 +428,7 @@ class DVStudioProjectData {
     this.moduleStates = const <Map<String, Object?>>[],
     this.platforms = const <String, Object?>{},
     this.media,
+    this.records,
     this.analytics,
     this.policies = const <String>[],
     this.redirects,
@@ -457,6 +465,11 @@ class DVStudioProjectData {
   /// The files the Media screen lists, as its API answers them
   /// (`DVStudioMediaFile.toJson`), or null where the server read none.
   final List<Map<String, Object?>>? media;
+
+  /// A data model's page of records and the record the address opens, as
+  /// `DVStudioApi.recordsForDocument` answers them, or null where the
+  /// server read none.
+  final Map<String, Object?>? records;
 
   /// The interaction counts for the Analytics screen (see
   /// `DVInteractionStore.report`), or null where the server has none to show.
@@ -1168,6 +1181,116 @@ DVStudioDocument _screenDocument(
   );
 }
 
+/// [model]'s records into [html]: the record the address opens, then the page
+/// of the list the address names, with where it is in the whole and a link
+/// to each other page, so the list can be read and paged with no app at all.
+/// Answers the same words as plain text, for the page's find and its
+/// no-script reader. Nothing when the server read no records.
+List<String> _recordsHtml(
+  StringBuffer html,
+  DVStudioModelSpec model,
+  Map<String, Object?>? records, {
+  required String mount,
+}) {
+  if (records == null) return const <String>[];
+  final List<DVStudioFieldSpec> fields = <DVStudioFieldSpec>[
+    for (final DVStudioFieldSpec field in model.fields)
+      if (!field.sensitive) field,
+  ];
+  String cell(Object? value) => value == null
+      ? ''
+      : value is String
+          ? value
+          : jsonEncode(value);
+  Map<String, Object?> valuesOf(Object? record) =>
+      record is Map && record['values'] is Map
+          ? (record['values'] as Map).cast<String, Object?>()
+          : const <String, Object?>{};
+  final String base = '$mount/models/${Uri.encodeComponent(model.id)}';
+  final List<String> text = <String>[];
+  final Object? open = records['open'];
+  if (open is Map) {
+    final String key = '${open['key']}';
+    final Map<String, Object?> values = valuesOf(open);
+    html
+      ..writeln('<h2>${_escape.convert(key)}</h2>')
+      ..writeln('<dl>');
+    text.add(key);
+    for (final DVStudioFieldSpec field in fields) {
+      final String value = cell(values[field.name]);
+      html
+        ..writeln('<dt>${_escape.convert(field.name)}</dt>')
+        ..writeln('<dd>${_escape.convert(value)}</dd>');
+      text.add('${field.name}: $value');
+    }
+    html.writeln('</dl>');
+  }
+  final List<Object?> rows = (records['records'] as List?) ?? const <Object?>[];
+  final int total = (records['total'] as num?)?.toInt() ?? rows.length;
+  final int offset = (records['offset'] as num?)?.toInt() ?? 0;
+  final int limit = (records['limit'] as num?)?.toInt() ?? 50;
+  final int page = (records['page'] as num?)?.toInt() ?? 1;
+  final Map<String, Object?> address = <String, Object?>{
+    for (final MapEntry<Object?, Object?> e
+        in ((records['address'] as Map?) ?? const <Object?, Object?>{}).entries)
+      '${e.key}': e.value is List ? <String>[for (final Object? v in e.value! as List) '$v'] : '${e.value}',
+  };
+  final String position = total == 0
+      ? '0 of 0'
+      : '${offset + 1}-${offset + rows.length} of $total';
+  html
+    ..writeln('<h2>Records</h2>')
+    ..writeln('<table>')
+    ..writeln('<caption>${_escape.convert(model.id)} records</caption>')
+    ..writeln('<thead><tr>')
+    ..writeAll(<String>[
+      for (final DVStudioFieldSpec field in fields)
+        '<th scope="col">${_escape.convert(field.name)}</th>',
+    ])
+    ..writeln('</tr></thead>')
+    ..writeln('<tbody>');
+  text
+    ..add('Records')
+    ..add(position);
+  for (final Object? row in rows) {
+    final String key = row is Map ? '${row['key']}' : '';
+    final Map<String, Object?> values = valuesOf(row);
+    final String href = '$base/${Uri.encodeComponent(key)}';
+    html.write('<tr>');
+    for (final DVStudioFieldSpec field in fields) {
+      final String value = cell(values[field.name]);
+      final String shown = _escape.convert(value);
+      html.write(field.name == model.key
+          ? '<th scope="row"><a href="${_escape.convert(href)}">$shown</a></th>'
+          : '<td>$shown</td>');
+    }
+    html.writeln('</tr>');
+    text.add(<String>[
+      for (final DVStudioFieldSpec field in fields) cell(values[field.name]),
+    ].join(' '));
+  }
+  html
+    ..writeln('</tbody>')
+    ..writeln('</table>')
+    ..writeln('<p>${_escape.convert(position)}</p>');
+  final int pages = total == 0 ? 1 : (total + limit - 1) ~/ limit;
+  if (pages > 1) {
+    html.writeln('<nav aria-label="Pages of ${_escape.convert(model.id)} records"><ul>');
+    for (int n = 1; n <= pages; n++) {
+      final String query = Uri(queryParameters: <String, Object?>{
+        ...address,
+        if (n > 1) 'page': '$n',
+      }).query;
+      final String href = query.isEmpty ? base : '$base?$query';
+      html.writeln(n == page
+          ? '<li><a href="${_escape.convert(href)}" aria-current="page">Page $n</a></li>'
+          : '<li><a href="${_escape.convert(href)}">Page $n</a></li>');
+    }
+    html.writeln('</ul></nav>');
+  }
+  return text;
+}
+
 /// The document for the object [target] names, or null when the project has
 /// no such object, so the caller can answer the screen instead.
 DVStudioDocument? _objectDocument(
@@ -1188,10 +1311,12 @@ DVStudioDocument? _objectDocument(
 
   switch (screen.id) {
     case 'models':
+      // `<Model>` or `<Model>/<key>`: a record's address is under its model.
+      final String modelName = target.object.first;
       final DVStudioModelSpec? model = <DVStudioModelSpec>[
         ...models,
         ...data.models,
-      ].where((DVStudioModelSpec m) => m.id == name).firstOrNull;
+      ].where((DVStudioModelSpec m) => m.id == modelName).firstOrNull;
       if (model == null) return null;
       html
         ..writeln('<h1>${_escape.convert(model.id)}</h1>')
@@ -1219,6 +1344,8 @@ DVStudioDocument? _objectDocument(
       html
         ..writeln('</tbody>')
         ..writeln('</table>');
+      final List<String> recordText =
+          _recordsHtml(html, model, data.records, mount: mount);
       return DVStudioDocument(
         heading: model.id,
         html: html.toString(),
@@ -1229,7 +1356,8 @@ DVStudioDocument? _objectDocument(
           if (model.workflow) _dvWorkflowSentence,
           'Fields',
           for (final DVStudioFieldSpec field in model.fields)
-            '${field.name} ${field.type}${_fieldNotes(field).isEmpty ? '' : ' — ${_fieldNotes(field)}'}',
+            '${field.name} ${field.type}${_fieldNotes(field).isEmpty ? '' : ' (${_fieldNotes(field)})'}',
+          ...recordText,
         ],
       );
     case 'pages':
@@ -1620,7 +1748,9 @@ const Map<String, List<(String, String, String)>> _formFields =
 /// link is a link they have to follow to find out.
 String _rail(DVStudioTarget target, String mount) {
   final StringBuffer out = StringBuffer()
-    ..writeln('<nav aria-label="Studio sections">')
+    // The document's side rail, which the app theme sets beside the
+    // screen on a wide window (dvSsrFirstTheme).
+    ..writeln('<nav aria-label="Studio sections" data-dv-rail>')
     ..writeln('<ul>');
   for (final DVStudioScreenSpec screen in dvStudioScreens) {
     final bool here = screen.id == target.screen.id;

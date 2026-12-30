@@ -11,9 +11,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../annotations/model_access.dart' show DVModelAccess;
+import '../data/record_preview.dart' show DVRecordPreview;
 import '../cache/adapters.dart';
 import '../tenancy/tenants.dart';
 import 'asset_http_policy.dart';
+import 'capture_data.dart' show dvCapturedPageWords;
+import 'page_rows.dart' show dvFitPageRows;
+import 'document_form.dart' show DVDocumentForm, dvDocumentFormState, dvWithDocumentForms;
 import 'model_page_access.dart';
 import 'page_text.dart';
 import 'rendered_page_cache.dart' show dvIsTrackingQueryParameter, dvWithoutTrackingQuery;
@@ -297,6 +301,7 @@ class DVPageData {
     this.structuredData,
     this.visibility = DVPageVisibility.public,
     this.slots = const <String, String>{},
+    this.rows = const <String, List<Map<String, String>>>{},
   }) : redirect = null;
 
   /// Only the text that changes by request, written into the page the build
@@ -304,7 +309,7 @@ class DVPageData {
   /// `DVModifier.pageSlot(name)`. Everything else the capture holds -- the
   /// head, the form, the rest of the text -- is served as captured, so a
   /// date or "today's menu" is the request's and never the build's.
-  const DVPageData.slots(this.slots)
+  const DVPageData.slots(this.slots, {this.rows = const <String, List<Map<String, String>>>{}})
       : title = '',
         description = null,
         image = null,
@@ -346,7 +351,8 @@ class DVPageData {
         document = const <DVDocumentBlock>[],
         structuredData = null,
         visibility = DVPageVisibility.public,
-        slots = const <String, String>{};
+        slots = const <String, String>{},
+        rows = const <String, List<Map<String, String>>>{};
 
   /// Where this answer sends the browser instead of being a page; null for a
   /// page.
@@ -366,6 +372,10 @@ class DVPageData {
   /// set; plain lines cannot carry a heading level or a link.
   final List<DVDocumentBlock> document;
 
+  /// Whether the document holds a form ([DVDocumentBlock.form]), whose
+  /// request parts are drawn per request.
+  bool get hasForm => document.any((DVDocumentBlock block) => block.form != null);
+
   /// JSON-LD, written as the page's structured data.
   final Map<String, Object?>? structuredData;
   final DVPageVisibility visibility;
@@ -373,6 +383,12 @@ class DVPageData {
   /// Request-time text for the captured page, by slot name (see
   /// [DVPageData.slots]). Empty for a page whose data is its whole document.
   final Map<String, String> slots;
+
+  /// Request-time rows of each list the app marked `DVModifier.pageRow(name)`:
+  /// one map of slot name to text per row, in order. The captured page is
+  /// laid out with as many rows as the request has, each saying its own text
+  /// in its slots (page_rows.dart); what follows the list moves with it.
+  final Map<String, List<Map<String, String>>> rows;
 
   /// The page as JSON, for a cache shared between servers.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -385,6 +401,7 @@ class DVPageData {
         if (structuredData != null) 'structuredData': structuredData,
         if (visibility != DVPageVisibility.public) 'visibility': visibility.name,
         if (slots.isNotEmpty) 'slots': slots,
+        if (rows.isNotEmpty) 'rows': rows,
         if (redirect != null)
           'redirect': <String, Object?>{'to': redirect!.to, 'status': redirect!.status.code},
       };
@@ -425,6 +442,14 @@ class DVPageData {
         for (final MapEntry<Object?, Object?> entry in ((json['slots'] as Map?) ?? const <Object?, Object?>{}).entries)
           '${entry.key}': '${entry.value}',
       },
+      rows: <String, List<Map<String, String>>>{
+        for (final MapEntry<Object?, Object?> list in ((json['rows'] as Map?) ?? const <Object?, Object?>{}).entries)
+          if (list.value is List)
+            '${list.key}': <Map<String, String>>[
+              for (final Object? row in list.value! as List)
+                if (row is Map) <String, String>{for (final MapEntry<Object?, Object?> slot in row.entries) '${slot.key}': '${slot.value}'},
+            ],
+      },
     );
   }
 }
@@ -452,29 +477,32 @@ String dvFillPageSlots(String html, Map<String, String> slots) {
 /// a link. Typed rather than HTML, so the framework escapes every value and
 /// decides which links are safe to write -- a resolver reads untrusted rows.
 class DVDocumentBlock {
-  const DVDocumentBlock.heading(this.text, {int level = 2})
+  const DVDocumentBlock.heading(this.text, {int level = 2, this.anchor})
       : kind = 'heading',
         level = level < 2 ? 2 : (level > 6 ? 6 : level),
         href = null,
         src = null,
         width = null,
         height = null,
-        sizes = null;
-  const DVDocumentBlock.paragraph(this.text)
+        sizes = null,
+        form = null;
+  const DVDocumentBlock.paragraph(this.text, {this.anchor})
       : kind = 'paragraph',
         level = null,
         href = null,
         src = null,
         width = null,
         height = null,
-        sizes = null;
-  const DVDocumentBlock.link(this.text, this.href)
+        sizes = null,
+        form = null;
+  const DVDocumentBlock.link(this.text, this.href, {this.anchor})
       : kind = 'link',
         level = null,
         src = null,
         width = null,
         height = null,
-        sizes = null;
+        sizes = null,
+        form = null;
 
   /// A picture, with [alt] as its text: what a reader without images, a
   /// screen reader and a crawler get. [width] and [height] are its intrinsic
@@ -490,19 +518,46 @@ class DVDocumentBlock {
       : kind = 'image',
         text = alt,
         level = null,
-        href = null;
+        href = null,
+        form = null,
+        anchor = null;
+
+  /// A form posting to a backend function, which works with scripting off
+  /// (see `document_form.dart`): where the captured page draws it, the
+  /// capture is served with its fields made the form for this request
+  /// (`DVDocumentForm.inCapture`); otherwise the form is written here. A
+  /// page that has one is never kept whole.
+  const DVDocumentBlock.form(DVDocumentForm this.form)
+      : kind = 'form',
+        text = '',
+        level = null,
+        href = null,
+        src = null,
+        width = null,
+        height = null,
+        sizes = null,
+        anchor = null;
 
   /// The block from what [toJson] wrote; an unknown kind reads as a paragraph.
   factory DVDocumentBlock.fromJson(Map<String, Object?> json) {
     final String text = '${json['text'] ?? ''}';
+    final String? anchor = json['anchor'] is String ? json['anchor']! as String : null;
     return switch (json['kind']) {
-      'heading' => DVDocumentBlock.heading(text, level: (json['level'] as num?)?.toInt() ?? 2),
-      'link' => DVDocumentBlock.link(text, json['href'] as String?),
+      'heading' => DVDocumentBlock.heading(text, level: (json['level'] as num?)?.toInt() ?? 2, anchor: anchor),
+      'link' => DVDocumentBlock.link(text, json['href'] as String?, anchor: anchor),
+      'form' when json['form'] is Map =>
+          DVDocumentBlock.form(DVDocumentForm.fromJson((json['form']! as Map).cast<String, Object?>())),
       'image' => DVDocumentBlock.image(text, '${json['src'] ?? ''}',
           width: (json['width'] as num?)?.toInt(), height: (json['height'] as num?)?.toInt(), sizes: json['sizes'] as String?),
-      _ => DVDocumentBlock.paragraph(text),
+      _ => DVDocumentBlock.paragraph(text, anchor: anchor),
     };
   }
+
+  /// The block's own id on the page, so `#<anchor>` links straight to it
+  /// and is shareable: a comment's `comment-42`. Written as the element's
+  /// `id` only when [dvIsPageAnchor] admits it; the same id the page's
+  /// `DVModifier.anchor` gives the box once Flutter has taken over.
+  final String? anchor;
 
   final String kind;
   final String text;
@@ -520,6 +575,8 @@ class DVDocumentBlock {
 
   /// How wide an image is drawn, as a `sizes` attribute; null for 100vw.
   final String? sizes;
+  /// A form's declaration; null for every other kind.
+  final DVDocumentForm? form;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'kind': kind,
@@ -530,6 +587,8 @@ class DVDocumentBlock {
         if (width != null) 'width': width,
         if (height != null) 'height': height,
         if (sizes != null) 'sizes': sizes,
+        if (form != null) 'form': form!.toJson(),
+        if (anchor != null) 'anchor': anchor,
       };
 
   /// The block as HTML. A link is written only for a relative address or an
@@ -543,15 +602,19 @@ class DVDocumentBlock {
     const HtmlEscape element = HtmlEscape(HtmlEscapeMode.element);
     const HtmlEscape attribute = HtmlEscape(HtmlEscapeMode.attribute);
     final String label = element.convert(text);
+    final String? own = anchor;
+    final String id = own != null && dvIsPageAnchor(own) ? ' id="$own"' : '';
     switch (kind) {
+      case 'form':
+        return form!.toHtml(dvDocumentFormState());
       case 'heading':
-        return '<h$level>$label</h$level>';
+        return '<h$level$id>$label</h$level>';
       case 'link':
         final String target = href ?? '';
         if (_dvSafeDocumentHref(target)) {
-          return '<p><a href="${attribute.convert(target)}">$label</a></p>';
+          return '<p$id><a href="${attribute.convert(target)}">$label</a></p>';
         }
-        return '<p>$label</p>';
+        return '<p$id>$label</p>';
       case 'image':
         final String source = src ?? '';
         if (dvSafeImageSource(source)) {
@@ -561,12 +624,18 @@ class DVDocumentBlock {
               '${width == null ? '' : ' width="$width"'}${height == null ? '' : ' height="$height"'}'
               ' loading="lazy" decoding="async">';
         }
-        return '<p>$label</p>';
+        return '<p$id>$label</p>';
       default:
-        return '<p>$label</p>';
+        return '<p$id>$label</p>';
     }
   }
 }
+
+/// Whether [id] may name a place on a page: a letter, then letters, digits,
+/// `-`, `_`, `:` and `.`, at most 128 of them -- nothing that needs
+/// escaping in an attribute or a URL fragment.
+bool dvIsPageAnchor(String id) =>
+    RegExp(r'^[A-Za-z][A-Za-z0-9_:.-]{0,127}$').hasMatch(id);
 
 /// Whether [source] may be a picture's address in a page: a path on the
 /// site, or an http or https address. Refused: an empty one, a
@@ -677,11 +746,67 @@ String dvRenderPage({
   String? image,
   DVRoutePage? route,
   bool minify = true,
-}) =>
-    _dvCaptureSaysIt(shell, data, route)
-        // SSR-first, and the captured page already says every word of the
-        // data's document: the captured page, laid out in the app's look,
-        // under the data's head (see [_dvCaptureSaysIt]).
+}) {
+  // A list whose length changes by request: the captured page with the
+  // request's rows (page_rows.dart), or, when the capture cannot lay them
+  // out, no captured page, so the request's document is served.
+  if ((data.rows.isNotEmpty || data.document.isNotEmpty) && route?.html != null) {
+    final DVRoutePage captured = route!;
+    String? html = data.rows.isEmpty ? captured.html : dvFitPageRows(captured.html!, data.rows);
+    if (html != null && data.document.isNotEmpty) html = _dvLinksSaid(dvFillPageSlots(html, data.slots), data.document);
+    route = DVRoutePage(
+      route: captured.route,
+      title: captured.title,
+      description: captured.description,
+      siteUrl: captured.siteUrl,
+      image: captured.image,
+      imageWidth: captured.imageWidth,
+      imageHeight: captured.imageHeight,
+      siteName: captured.siteName,
+      alternates: captured.alternates,
+      defaultAlternate: captured.defaultAlternate,
+      favicon: captured.favicon,
+      schemaType: captured.schemaType,
+      robots: captured.robots,
+      content: captured.content,
+      html: html,
+      text: captured.text,
+      structuredData: captured.structuredData,
+      confirmed: captured.confirmed,
+    );
+  }
+  return _dvRenderPage(
+    shell: shell,
+    path: path,
+    data: data,
+    siteUrl: siteUrl,
+    siteName: siteName,
+    description: description,
+    image: image,
+    route: route,
+    minify: minify,
+  );
+}
+
+String _dvRenderPage({
+  required String shell,
+  required String path,
+  required DVPageData data,
+  String? siteUrl,
+  String? siteName,
+  String? description,
+  String? image,
+  DVRoutePage? route,
+  bool minify = true,
+}) {
+  // SSR-first, and the captured page already says every word of the data's
+  // document (see [_dvCaptureSaysIt]) and draws its form, if it has one.
+  final String? captured = _dvCaptureSaysIt(shell, data, route)
+      ? _dvCaptureWithForm(data, data.slots.isEmpty ? route!.html! : dvFillPageSlots(route!.html!, data.slots))
+      : null;
+  return captured != null
+        // The captured page, laid out in the app's look, under the data's
+        // head.
         ? dvRenderRoutePage(
             minify: minify,
             shell,
@@ -702,9 +827,10 @@ String dvRenderPage({
               schemaType: route.schemaType,
               robots: route.robots,
               content: route.content,
-              html: data.slots.isEmpty ? route.html : dvFillPageSlots(route.html!, data.slots),
+              html: captured,
               text: route.text,
               structuredData: data.structuredData ?? route.structuredData,
+              confirmed: _dvConfirmed(data),
             ),
           )
         : _dvSlotsOnly(data) && route != null
@@ -730,6 +856,7 @@ String dvRenderPage({
               html: route.html == null ? null : dvFillPageSlots(route.html!, data.slots),
               text: route.text,
               structuredData: route.structuredData,
+              confirmed: _dvConfirmed(data),
             ),
           )
         : dvRenderRoutePage(
@@ -752,13 +879,28 @@ String dvRenderPage({
         // SSR-first with no capture of this page (a parameterised route's
         // document, written from the data): laid out in the app's look the
         // build worked out from the pages it captured (dvSsrFirstTheme).
-        html: data.document.isNotEmpty && dvIsSsrFirst(shell) && dvHasSsrFirstTheme(shell)
-            ? '<div class="$dvSsrThemeClass">${_dvDocumentHtml(data)}</div>'
-            : _dvDocumentHtml(data),
+        html: switch (_dvDocumentHtml(data)) {
+          final String document => dvInSsrFirstTheme(shell, document),
+          null => null,
+        },
         text: data.document.isEmpty ? data.text : const <String>[],
         structuredData: data.structuredData,
       ),
     );
+}
+
+/// [captured] with the data's form made a working form for this request
+/// ([DVDocumentForm.inCapture]); [captured] itself when the data has no form,
+/// and null when the capture does not draw it, or the data has more than one.
+String? _dvCaptureWithForm(DVPageData data, String captured) {
+  final List<DVDocumentForm> forms = <DVDocumentForm>[
+    for (final DVDocumentBlock block in data.document)
+      if (block.form != null) block.form!,
+  ];
+  if (forms.isEmpty) return captured;
+  if (forms.length > 1) return null;
+  return forms.single.inCapture(captured, dvDocumentFormState());
+}
 
 /// Whether, with SSR-first, the captured page of [route] already says every
 /// word of [data]'s document, so the capture is served in its place.
@@ -775,21 +917,84 @@ String dvRenderPage({
 /// structured data. A document with anything more (a job list, today's
 /// menu, a record's page) is the request's own and is served as it is.
 bool _dvCaptureSaysIt(String shell, DVPageData data, DVRoutePage? route) {
-  final String? captured = route?.html;
+  // As it is served: each slot saying the request's text.
+  final String? captured = route?.html == null ? null : dvFillPageSlots(route!.html!, data.slots);
   if (data.document.isEmpty || captured == null || !captured.contains('class="dvl"')) return false;
   if (!dvIsSsrFirst(shell)) return false;
-  final String text = _dvWords(captured.replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>'), ' ').replaceAll(RegExp(r'<[^>]*>'), ' '));
+  // Its text, the names its labels give and the words its decor paints: a
+  // card's summary the app paints inside a link is on the screen too.
+  final String text = _dvWords(dvCapturedPageWords(captured));
   final Set<String> hrefs = <String>{
     for (final RegExpMatch match in RegExp(r'<a\b[^>]*\bhref="([^"]*)"').allMatches(captured))
-      _dvEntities(match.group(1)!),
+      _dvSamePath(_dvEntities(match.group(1)!)),
   };
   for (final DVDocumentBlock block in data.document) {
     final String words = _dvWords(block.text);
     if (words.isNotEmpty && !text.contains(words)) return false;
-    if (block.href != null && !hrefs.contains(block.href)) return false;
+    if (block.href != null && !hrefs.contains(_dvSamePath(block.href!))) return false;
   }
   return true;
 }
+
+/// [html] with each link of the request's data that the request's [document]
+/// names by the same words, but to an address the page does not link to,
+/// going where the document says: the hotel's own phone behind "Call 0803 555 0199", a room's own
+/// page behind its card. The link then says the request's, so it is no
+/// longer the capture's sample (capture_data.dart).
+String _dvLinksSaid(String html, List<DVDocumentBlock> document) {
+  final RegExp anchors = RegExp(r'<a\b([^>]*)>([\s\S]*?)</a>');
+  final RegExp address = RegExp(r'\shref="([^"]*)"');
+  final Set<String> linked = <String>{
+    for (final RegExpMatch anchor in anchors.allMatches(html))
+      if (address.firstMatch(anchor.group(1)!) case final RegExpMatch href) _dvEntities(href.group(1)!),
+  };
+  final Set<String> wanted = <String>{for (final DVDocumentBlock block in document) if (block.href != null) block.href!};
+  String out = html;
+  for (final DVDocumentBlock block in document) {
+    final String? target = block.href;
+    if (target == null || linked.contains(target)) continue;
+    final Uri? uri = Uri.tryParse(target);
+    if (!_dvSafeDocumentHref(target) && !(uri != null && uri.scheme.toLowerCase() == 'tel' && !target.contains(RegExp(r'[\x00-\x20\\]')))) continue;
+    final String words = _dvWords(block.text);
+    if (words.isEmpty) continue;
+    for (final RegExpMatch anchor in anchors.allMatches(out)) {
+      final String attributes = anchor.group(1)!;
+      final RegExpMatch? href = address.firstMatch(attributes);
+      if (href == null || wanted.contains(_dvEntities(href.group(1)!))) continue;
+      // Only a link the build knows is the request's: one whose words or
+      // address said the capture's sample, or whose words are a slot. Any
+      // other link under another address is another link.
+      if (!attributes.contains(' data-dv-data=') && !anchor.group(2)!.contains('data-dv-slot=')) continue;
+      final RegExpMatch? name = RegExp(r'\saria-label="([^"]*)"').firstMatch(attributes);
+      final String said = _dvWords(anchor.group(2)!.replaceAll(RegExp(r'<[^>]*>'), ' '));
+      if (said != words && (name == null || _dvWords(name.group(1)!) != words)) continue;
+      const HtmlEscape attribute = HtmlEscape(HtmlEscapeMode.attribute);
+      final String opened = attributes
+          .replaceFirst(address, ' href="${attribute.convert(target)}"')
+          .replaceAll(RegExp(r'\sdata-dv-data="[^"]*"'), '');
+      out = out.replaceRange(anchor.start, anchor.start + 2 + attributes.length + 1, '<a$opened>');
+      linked.add(target);
+      break;
+    }
+  }
+  return out;
+}
+
+/// What [data] says, for the captured runs drawn from the project's capture
+/// answers: a run is served only when these words say it (capture_data.dart).
+String _dvConfirmed(DVPageData data) => <String>[
+      data.title,
+      ...data.text,
+      for (final DVDocumentBlock block in data.document) block.text,
+      ...data.slots.values,
+      for (final List<Map<String, String>> list in data.rows.values)
+        for (final Map<String, String> row in list) ...row.values,
+    ].join(' \n ');
+
+/// [href] with no trailing slash, unless it is the root: a module's index
+/// resolves under its mount as `/contact/`, the page data names the mount as
+/// `/contact`, and both are the same page.
+String _dvSamePath(String href) => href.length > 1 && href.endsWith('/') ? href.substring(0, href.length - 1) : href;
 
 /// [html] text as plain words: entities decoded, spaces folded, lower case.
 String _dvWords(String html) =>
@@ -809,7 +1014,7 @@ String _dvEntities(String html) => html
 
 /// Data that only fills slots: no title, text or document of its own.
 bool _dvSlotsOnly(DVPageData data) =>
-    data.slots.isNotEmpty && data.title.isEmpty && data.text.isEmpty && data.document.isEmpty;
+    (data.slots.isNotEmpty || data.rows.isNotEmpty) && data.title.isEmpty && data.text.isEmpty && data.document.isEmpty;
 
 /// [data]'s document as the page's own HTML -- the title as its h1, then
 /// every block -- or null when it has none.
@@ -1209,7 +1414,7 @@ Stream<String>? dvShellFirstChunks({
 
     final (DVPageData? data, bool failed) = await outcome;
     final bool refused = data != null && data.visibility != DVPageVisibility.public;
-    final String page = refused
+    final String page = await dvWithDocumentForms(!refused && (data?.hasForm ?? false), path, () => refused
         // None of the data, as the refusal would have shown: it describes a
         // page the reader is not being shown.
         ? dvRenderRoute(shell: shell, path: path, title: refusedTitle ?? title, siteUrl: siteUrl, siteName: siteName)
@@ -1217,7 +1422,7 @@ Stream<String>? dvShellFirstChunks({
             ? dvRenderRoute(shell: shell, path: path, title: title, text: text, siteUrl: siteUrl, siteName: siteName, description: description, image: image)
             // Unminified: the early head was cut from an unminified render,
             // and the two are compared line by line.
-            : dvRenderPage(shell: shell, path: path, data: data, siteUrl: siteUrl, siteName: siteName, description: description, image: image, route: routePage, minify: false);
+            : dvRenderPage(shell: shell, path: path, data: data, siteUrl: siteUrl, siteName: siteName, description: description, image: image, route: routePage, minify: false));
     final DVHeadParts late = dvHeadParts(page) ?? early;
     // 200 is already on the wire, so a record that cannot be shown -- or data
     // that could not be fetched -- is kept out of an index this way instead.
@@ -1377,6 +1582,9 @@ class DVPageDataCache {
   Future<DVPageData?> resolve(DVPageRequest request, DVPageDataResolver resolver, DVPageDataMode mode) async {
     if (mode == DVPageDataMode.defer) return null;
     if (mode == DVPageDataMode.await_) return resolver(request);
+    // A draft shown through a preview link is never kept, and a page kept
+    // from before is not the preview.
+    if (DVRecordPreview.active) return resolver(request);
 
     final String key = _keyFor(request);
     final _Kept? have = await _read(key);
@@ -1961,3 +2169,20 @@ class DVPageRedirect {
   final String to;
   final DVRedirectStatus status;
 }
+
+/// [html] -- a document the server writes by hand, with no paint snapshot to
+/// place box by box -- in the app's look, when [shell] is SSR-first and
+/// carries the theme the build worked out from the pages it captured
+/// ([dvSsrFirstTheme]): a parameterised route's data document, and every
+/// Studio screen, which has no document or look of its own. Unchanged
+/// otherwise, and when there is nothing to show.
+///
+/// [layout] names a layout of the document's own in place of the reading
+/// column measured from the application's pages: `window` (Studio) fills
+/// the window beside a `data-dv-rail` and centres a short column without
+/// one, as the app lays those screens out.
+String dvInSsrFirstTheme(String shell, String html, {String? layout}) =>
+    html.trim().isNotEmpty && dvIsSsrFirst(shell) && dvHasSsrFirstTheme(shell)
+        ? '<div class="$dvSsrThemeClass"'
+            '${layout == null ? '' : ' data-dv-layout="$layout"'}>$html</div>'
+        : html;

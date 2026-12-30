@@ -4,7 +4,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
-import '../admin/studio_model_schema.dart' show DVModelRuleError;
+import '../admin/studio_model_schema.dart' show DVModelRuleError, dvStudioFieldLabel;
 import '../http/refusal.dart';
 import 'error_bag.dart';
 import 'messages.dart';
@@ -137,10 +137,15 @@ final class DVModelRules {
     required this.fields,
     this.key,
     this.type,
+    this.id,
   });
 
   /// The model's name, for messages.
   final String model;
+
+  /// The name Studio lists the model under when it is not [model]: a
+  /// module's model is `<module>.<Model>` (`blog.BlogPost`).
+  final String? id;
 
   /// The rules of each field.
   final Map<String, DVFieldRules> fields;
@@ -171,9 +176,11 @@ final class DVModelRules {
           for (final MapEntry<String, String> message in field.value.messages.entries)
             '${field.key}.${message.key}': message.value,
       },
+      // A field with no label of its own is called what the form above it
+      // shows (publishAt is Publish at), never its name in code.
       attributes: <String, String>{
         for (final MapEntry<String, DVFieldRules> field in fields.entries)
-          if (field.value.label != null) field.key: field.value.label!,
+          field.key: field.value.label ?? dvStudioFieldLabel(field.key),
       },
       locale: locale,
       modelType: type,
@@ -188,6 +195,25 @@ void dvRegisterModelRules<Model>(DVModelRules rules) => _modelRules[Model] = rul
 
 /// Forgets [Model]'s rules.
 void dvForgetModelRules<Model>() => _modelRules.remove(Model);
+
+/// The rules registered for the model Studio lists as [id] (`Article`, or
+/// `blog.BlogPost` for a module's model), or null when it declares none.
+///
+/// A module's model generated before rules carried their [DVModelRules.id]
+/// is found by its bare name, when no other registered model has it.
+DVModelRules? dvModelRulesFor(String id) {
+  for (final DVModelRules rules in _modelRules.values) {
+    if ((rules.id ?? rules.model) == id) return rules;
+  }
+  final int dot = id.lastIndexOf('.');
+  if (dot == -1) return null;
+  final String bare = id.substring(dot + 1);
+  final List<DVModelRules> named = <DVModelRules>[
+    for (final DVModelRules rules in _modelRules.values)
+      if (rules.id == null && rules.model == bare) rules,
+  ];
+  return named.length == 1 ? named.single : null;
+}
 
 /// Checks [input] against the rules registered for [model], when it has any:
 /// the check a generated route makes on a request body that decodes to a

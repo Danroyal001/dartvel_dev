@@ -5,7 +5,7 @@ https://dartvel.dev/
 
 > **Flutter's Laravel.**
 >
-> A batteries-included, AI-native, full-stack platform for building Flutter applications.
+> An AI-native, full-stack platform for building Flutter apps. Write pages, data models and backend functions; Dartvel generates the rest.
 
 ---
 
@@ -91,6 +91,23 @@ Text that depends on when the page is asked for (a date, today's menu) is marked
 in the widget with `.pageSlot('name')`; return
 `DVPageData.slots({'name': ...})` for that route and the binary serves the
 captured page with each request's own text in it, instead of the build's.
+The build captures pages with no backend, so a page that draws from its data
+(a hotel's name, rooms and rules) was captured in its loading state. Put sample
+answers for the calls it makes in `capture/answers.json`
+(`{"GET /api/core/site": {"body": {...}}, "GET /api/rooms/photo": {"file": "room.jpg"}}`)
+and the page is captured with its rows. What the page draws from those answers
+is marked as sample data and is served only where the request's page data says
+the same words; with no page data, none of it is served. Share cards and the
+search index are made from the capture too, so use the site's real default
+content as the sample.
+The web-server binary then reads those GET endpoints again for each visitor,
+as that visitor (their host and cookies), and serves the captured page with
+their own values: another hotel's name, phone, rules and rooms, with one row
+per item. Answers are kept as their Cache-Control says and the reads are
+time-boxed; anything that cannot be lined up leaves the sample out instead.
+Mark a list yourself with `.pageRows('rooms')` (or `.pageRow('rooms')` on each
+row) and answer `DVPageData.rows({'rooms': [...]})` to give its rows from page
+data; a module slot's cards are rows already.
 With SSR-first, a `document` that only repeats words the captured page already
 has (a sign-in page's heading and links) is served as the captured page, laid
 out in the app's look, under the data's title and description; a document
@@ -146,13 +163,13 @@ block starts and the space after each kind of block.
 | **Lifecycle Signals** | Read-only enum signals: `DV.lifecycle.app`/`.build`, `context.lifecycle.page`/`.request`/`.transaction`. Some states are not emitted yet | ⚠️ Partial |
 | **Modules** | `DV.Modules.<id>` with modules mounted at build time, their pages, backend functions, cron and tables merged into the parent | ⚠️ Partial |
 | **Module Sources** | `dartvel add <source>` resolves a source into a module. A Dartvel project is mounted directly; a local OpenAPI document or GraphQL schema is generated into a pure Dart module whose calls go over `DV.Http`. Dart, npm, C, Rust, WebAssembly, Maven/jar and Swift/pod sources are wrapped automatically; native C, Cargo and Swift directories are detected. PyPI, Go and .proto wrapping are planned | ⚠️ Partial |
-| **Native Binding Graph** | Five binding kinds beneath modules — FFI, JNI, web, WASM, Node — with carriers chosen per environment. The set is closed and checked; none of the kinds is built | ⚠️ Partial |
+| **Native Binding Graph** | Five binding kinds beneath modules (FFI, JNI, web, WASM, Node), with carriers chosen per environment. The set is closed and checked; none of the kinds is built | ⚠️ Partial |
 | **Module Health** | Watched upstreams, scheduled regeneration, mechanical health signals, `dartvel modules export`. Designed, not built | 📐 Designed |
 | **Reversible Transactions** | `DV.transaction(...)` with `context.afterCommit(...)` and `context.compensate(...)` | ⚠️ Partial |
 | **Scheduling** | `@DVBackendCron` and `@DVClientCron`, a cron evaluator, and database leases so one process runs each occurrence. No per-target capability report yet | ⚠️ Partial |
 | **Testing** | `dartvel test` with unit, e2e, golden, native, accessibility and release modes; generated model factories with sequences . `dartvel test --impacted` and `--evals` are designed, not built | ⚠️ Partial |
 | **Deployment** | `dartvel build web-server` makes one executable with the backend, the web app and Studio. `dartvel deploy` ships to Firebase, Vercel, Netlify and Cloudflare, or writes a per-function artifact | ⚠️ Partial |
-| **Dartvel Studio** | The admin dashboard and visual page editor. The web-server binary serves it at `/__studio`: always in a development build, and in a release build only when `dartvel.admin.enabled` is set | ⚠️ Partial |
+| **Dartvel Studio** | The admin dashboard and visual page editor. The web-server binary serves it at `/__studio`: always in a development build, and in a release build only when `dartvel.admin.enabled` is set, which every `dartvel create` project does (an app that never says keeps it off) | ⚠️ Partial |
 | **Development Builds & Preview** | Development builds pair with `dartvel dev` over TLS. **Dartvel Preview** (`apps/dartvel_preview`) runs any project on Android and desktops without building it first, with instant hot reload. iPhone, TV/embedded and store builds not built yet | ⚠️ Partial |
 | **Dartvel Cloud** | The CLI side of hosted builds and store deploys (`--cloud`). The hosted service has not launched | ⚠️ Partial |
 | **Data Workflows** | CSV, NDJSON and Excel import and export, resumable chunked imports on queues, scheduled reports. No PDF export | ⚠️ Partial |
@@ -184,7 +201,8 @@ module declares what it needs (`dependsOn`), whether it can be switched off
 `DVModuleSlots`). The server-rendered page goes with it: a link or card a module
 added is marked when the build captures the page, and while the module is off
 the server leaves it out, so a reader without scripts or a crawler never gets
-a dead link. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
+a dead link, and what came after it is already where the app draws it, so
+nothing moves when the app takes over. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
 
 ### First-party modules
 
@@ -289,7 +307,7 @@ Its records then go through the content workflow pages, scenes and
 translations use (`dartvel_content_versions`, under the kind `Article`, or
 `blog.BlogPost` for a module's model). In Studio's Data screen
 (`/__studio/models/Article`) the records listed are the workflow's, drafts
-included, with a State column, and the record editor
+included, with a State column first, and the record editor
 (`/__studio/models/Article/<id>`) shows the record's state, Save draft,
 Submit for review, Approve, Schedule (a date and time), Publish and Withdraw,
 each enabled or refused with the workflow's reason, and the version history.
@@ -302,6 +320,53 @@ anybody granted Studio may do the rest, unless the application registers
 policies for `Article.edit`, `.review`, `.reviewOwn`, `.schedule` or
 `.publish` with `DV.Auth.authorization.registerAction`. A scheduled publish
 runs on the server at its slot.
+
+Reviewing a record, in the same editor:
+
+- **What changed.** A draft or a version in review lists each field it
+  changes from the published record, before and after (every value, for a
+  record nobody published yet); a screen reader reads each as one sentence.
+- **Preview** opens the record's own public page in a new tab with the draft
+  in it (the blog shows a previewed post even before it is live), at its own address (`/blog/posts/hello?dv_record_preview=<signed
+  link>`, good for an hour). Only that request, and the app's own calls after
+  the page loads, read the draft; it is sent `Cache-Control: private,
+  no-store` and `X-Robots-Tag: noindex`, and everybody else sees what is
+  published. The page is the model's generated record page, or the page file
+  that says `@DVPage(record: Article)`. The link is signed with a key kept in
+  the application's database, or `DARTVEL_PREVIEW_KEY`.
+- **Reviewer.** Submit for review asks one person on the Studio team, picked
+  from a list, and notifies them through `DV.Notifications`; nobody is asked
+  to review their own version.
+- **Request changes** sends a version in review back to draft with a note,
+  which the author reads above the record.
+- **Schedule** is picked with a date and a time picker, in the person's time
+  zone (shown beside it), and **Cancel schedule** takes a scheduled version
+  back to approved.
+
+A draft is held to the fields its model cannot do without -- every field
+that is neither nullable nor given a default, such as a blog post's
+`publishAt` -- and to the rules the model declares with `@DVModel.validate`,
+when it is saved or edited and again at submit, approve, schedule and
+publish: a blog post with no publish time, no slug, or the slug
+`Hello World`, is refused with every problem at once, each said beside the
+buttons and under its field (by the label the form shows, "Publish at
+cannot be empty."), and is not kept. A version stored before the
+model asked for a field cannot move on until it is filled in, and one
+scheduled without it is not put live at its slot: it goes back to approved,
+with the reason as its note.
+
+A record that still lacks such a field -- stored before the field was
+required, or written around the model -- is left out of what reads the
+model (a query, `find`, `all`): its page answers 404 as for a missing
+record, never an error, and every other record still shows. Counts and
+pages leave it out too, so a list never says more than it shows or offers
+an empty last page. `find` by key reports it once in the log. Declare a
+default or backfill it.
+
+The model's own `save()` and `destroy()` are refused too, from any
+application code, with `DVWorkflowWriteRefused` (a 403 refusal, with the same
+words): the workflow's publish is the only write.
+
 
 
 ### Translations in Studio
@@ -516,7 +581,7 @@ behind `DV.Window`, `DVTerminalSurface`, `DVBrowserExtension`), which live in
 the private `dartvel_runtimes_pro` package behind public extension points: `dartvel build visionos --cloud` builds
 one on Cloud, and `dartvel targets add pro` adds the private packages that
 build them, and provide those runtimes, on your machine. On a free install `dartvel build visionos` says
-which plan unlocks it and exits; it never fails with a stack trace, sends
+which plan includes it and exits; it never fails with a stack trace, sends
 nothing anywhere, and puts no licence key in your app. Dartvel 0.11.5 and
 earlier built them in the open and remain MIT licensed. The extension point
 is public: see [the CLI README](packages/dartvel_cli/README.md#build-targets-from-a-package).
@@ -566,21 +631,21 @@ The CLI is a single self-contained binary. The Dart runtime and the Rust
 server library are linked into it, and it carries its Rust syntax checker
 inside itself (a port of the Dart analyzer's parser that `dartvel build` and
 `dartvel doctor` ask first; see [`rust/`](rust/README.md)), so nothing has to
-be installed first —
-**you do not need Dart or Flutter to run `dartvel`.** You do need Flutter to
+be installed first.
+**You do not need Dart or Flutter to run `dartvel`.** You do need Flutter to
 *build* an application, for whichever target you are building.
 
 ```bash
-# pub — the CLI as a global command
+# pub: the CLI as a global command
 dart pub global activate dartvel_cli
 
-# Homebrew — a prebuilt binary
+# Homebrew: a prebuilt binary
 brew install Danroyal001/dartvel_dev/dartvel_dev
 
-# pub — inside a project that has dartvel_cli as a dev_dependency
+# pub: inside a project that has dartvel_cli as a dev_dependency
 dart run dartvel_cli:dartvel --help
 
-# npm — downloads the same prebuilt binary
+# npm: downloads the same prebuilt binary
 npx dartvel_dev --help
 
 # Debian, Ubuntu (apt): add the signed repository once, then install
@@ -894,6 +959,9 @@ paints ("Browse every recipe" painting "Recipes") carries the painted words
 as its own text, so Ctrl+F finds the link by what is on screen while a screen
 reader still hears its name. A link on the fold, its box cut by the screen's
 edge, keeps its own words even when a heading further down has the same ones.
+With scripting off the document is a reading column, and a form in it keeps
+the app's look for its fields and buttons (fill, border, corners, colours;
+light and dark) rather than the browser's grey boxes.
 See docs/web-performance.md.
 
 Earlier releases (0.13.22 to 0.13.24) showed a picture of each page, captured
@@ -961,9 +1029,9 @@ Every other path under the mount sends a stranger to the sign-in, and Studio's
 code and its API answer a stranger as a path nobody serves. Nothing under the
 mount is ever a file.
 
-Every Studio screen has its own address under the mount — `<mount>` is Pages,
-`<mount>/<screen>` is that screen, `<mount>/<screen>/<object>` opens one thing
-inside it — so a screen can be linked, bookmarked and reloaded, and each is
+Every Studio screen has its own address under the mount: `<mount>` is Pages,
+`<mount>/<screen>` is that screen, and `<mount>/<screen>/<object>` opens one thing
+inside it. So a screen can be linked, bookmarked and reloaded, and each is
 also served as a document a reader without the app can read. And Studio answers
 the keyboard: every control in it takes the focus, Enter and Space both press
 it, a screen reader is told its role and its name, and the focus is drawn as a
@@ -974,6 +1042,14 @@ field also signs in. Email and password fields have accessible labels.
 Readable aliases include `/__studio/data`, `/__studio/sitemap` and
 `/__studio/team`. A record has a deep link too, such as
 `/__studio/data/Product/p-1`; selecting or closing it updates the address.
+A data model with a `@DVModel.statusField(waiting: 'pending', actions:
+{'Approve': 'approved', 'Reject': 'rejected'})` is a queue in the Data screen:
+the waiting records are counted beside the model, one press lists only them,
+and each action is one click on a row. Every row of the records table is named
+for a screen reader ("Open <title>") and opens with Enter.
+In a record's form, a field that refers to another data model is chosen from
+that model's records by their title (its `@DVModel.pageTitle()` field, or its
+first text field), with the id as the secondary line and a search over both.
 
 Signing in is not enough: it opens only for a person allowed the
 `Studio.access` action, and by default nobody is. Grants live in the
@@ -1408,7 +1484,7 @@ await DV.transaction((context) async { ... }, attempts: 3);
 Compensations run in **reverse registration order**, so each unwinds while what
 it depended on still stands. Nested `DV.transaction` calls join the active
 transaction (pass `isolated: true` to opt out), and a failing compensation
-doesn't stop the others — `DVCompensationException` carries the original cause
+doesn't stop the others. `DVCompensationException` carries the original cause
 alongside the rollback failures.
 
 ---
@@ -1430,7 +1506,7 @@ DV.lifecycle.build.value; // DVBuildLifecycle.idle
 ```
 
 Also available: `context.lifecycle.page`, `.request`, and `.transaction`, plus
-`DV.Modules.<id>.lifecycle`. There is no setter on the public signal type — a
+`DV.Modules.<id>.lifecycle`. There is no setter on the public signal type, so a
 failing observer can't break a transition for anyone else.
 
 ---
@@ -1581,7 +1657,7 @@ SQLite needs `dart:ffi`, so it is not available in a web build. The import is
 conditional, so web and Wasm builds do not pull in `dart:ffi` at all.
 
 The Postgres and MySQL engines each speak their own wire protocol, and the
-Postgres one negotiates TLS — which is what a managed endpoint such as Aurora,
+Postgres one negotiates TLS. TLS is what a managed endpoint such as Aurora,
 Neon, Supabase or Cloud SQL requires, most of them refusing plaintext
 outright. `sslmode` takes libpq's names, so a connection string copied from a
 provider's console pastes in unchanged.
@@ -1904,7 +1980,7 @@ loudly. A `4xx` reply is reported as `DVSmtpException.isTransient` so callers
 can retry rather than treating it as permanent.
 
 Raw TCP is unavailable in browsers, so on web the connection throws
-`UnsupportedError` naming the HTTP providers instead — the import is
+`UnsupportedError` naming the HTTP providers instead. The import is
 conditional, verified by a passing `flutter build web` and Wasm dry run.
 
 ---
@@ -1931,7 +2007,7 @@ dropped. Twilio's error code and message are surfaced on
 
 **APNS and Web Push are both implemented.**
 
-APNS needed HTTP/2, which `package:http` does not speak — on native it is
+APNS needed HTTP/2, which `package:http` does not speak. On native it is
 `dart:io`'s `HttpClient`, which is HTTP/1.1 only. Rather than narrow the
 feature, Dartvel ships a native HTTP/2 client, and `ApnsPushProvider` pins
 itself to HTTP/2 so it can never silently downgrade to an endpoint Apple does
@@ -1942,7 +2018,7 @@ RFC 8292 VAPID signing, both required rather than optional. The push service is
 untrusted infrastructure that never sees the plaintext, and it refuses an
 anonymous POST because anyone who learned the endpoint could otherwise send to
 it. P-256 ECDH, HKDF and AES-GCM come from `pointycastle`, which this project
-already depends on — the earlier note that no bundled library provided them was
+already depends on. The earlier note that no bundled library provided them was
 looking only at `crypto`.
 
 ---
@@ -1964,7 +2040,7 @@ final page = await search.query('ada lovel');   // prefix-matches the last term
 ```
 
 Unlike `DVInMemorySearchProvider`, which scans for substrings, this matches
-whole words — `lovelace` no longer hits `Unlovelaced` — and orders by BM25.
+whole words (`lovelace` no longer hits `Unlovelaced`) and orders by BM25.
 Raw user input is quoted term by term, so FTS5 operators someone types
 (`AND`, `*`, `:`, quotes) are searched for literally instead of executing as
 query syntax or raising an error.
@@ -2033,7 +2109,7 @@ Shipped adapters and what each service actually serves:
 | `OllamaDVAIAdapter` | ✅ | ✅ | ✅ | ❌ |
 | `LocalDVAIAdapter` | ✅ | ✅ | ✅ | ✅ |
 
-❌ means the provider has no such endpoint — the call throws `UnsupportedError`
+❌ means the provider has no such endpoint: the call throws `UnsupportedError`
 naming the capability rather than returning an empty result. Provider rejections
 and payloads Dartvel cannot parse throw `DVAIProviderException` carrying the
 status code and response body.
@@ -2077,11 +2153,11 @@ final result = await DV.AI.runAgent(
     tools: <String>['getWeather'],
   ),
 );
-result.usedTools; // ['getWeather'] — only tools the model actually called
+result.usedTools; // ['getWeather']: only tools the model actually called
 ```
 
 `AnthropicDVAIAdapter` drives the Messages API `tool_use`/`tool_result` loop and
-`OpenAIDVAIAdapter` (with `OpenRouterDVAIAdapter`) drives `tool_calls` — the
+`OpenAIDVAIAdapter` (with `OpenRouterDVAIAdapter`) drives `tool_calls`. The
 model selects tools and decides when to stop. `GeminiDVAIAdapter` and
 `OllamaDVAIAdapter` use the prompt-based fallback: allowed tools run up front
 and their results go into the prompt. The fallback is also used when a request
@@ -2180,7 +2256,7 @@ for the API, the accessibility rules and what is verified where.
 
 `DVNavLink` is a link, not a tap handler. That distinction earned itself: the
 dartvel.dev header was hand-rolled twice and shipped dead once, because
-`onTap: () => DV.Navigation.to(target)` compiles, runs and navigates nowhere —
+`onTap: () => DV.Navigation.to(target)` compiles, runs and navigates nowhere:
 it builds the callback and never calls it.
 
 ```dart
@@ -2200,11 +2276,11 @@ rather than only where the system happens to provide it:
 | **Announces itself** | as a link carrying its destination, not as tappable text |
 | **Takes keyboard focus** | and answers Enter, with a focus node you can supply |
 | **Middle and modifier click** | open the destination beside this page instead of replacing it |
-| **Preloads** | Dartvel pages are deferred, so a hover fetches the bundle the click is about to need — the same work, a few hundred milliseconds earlier |
+| **Preloads** | Dartvel pages are deferred, so a hover fetches the bundle the click is about to need: the same work, a few hundred milliseconds earlier |
 | **Previews** | a card of the destination on a resting pointer, and on a long press where there is no pointer |
 
 Link previews are the part iOS gives to Safari and nothing gives to anyone
-else. Dartvel built the router, so it can build the destination — which is why
+else. Dartvel built the router, so it can build the destination. That is why
 this works on a phone, a television and the web alike.
 
 ```dart

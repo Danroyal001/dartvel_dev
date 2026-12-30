@@ -946,7 +946,7 @@ export 'package:dartvel_core/dartvel.dart'
 export 'package:go_router/go_router.dart';
 
 export 'src/accessibility/keyboard_scroll.dart';
-export 'src/modules/module_slots.dart' hide dvModuleMarked, dvModuleOfTarget, dvModuleSemanticsIdentifier;
+export 'src/modules/module_slots.dart' hide dvCaptureModulesOff, dvModuleMarked, dvModuleOfTarget, dvModuleSemanticsIdentifier;
 export 'src/media/picked_files.dart' show DVPickUnsupported;
 export 'src/accessibility/selection_column.dart';
 export 'src/accessibility/accessibility_controls.dart'
@@ -1492,6 +1492,13 @@ class DVModifier {
 
   /// A Dartvel role, namespaced, travelling as the node's identifier.
   final String? semanticRoleValue;
+
+  /// The list this is a row of ([pageRow]), as the identifier of a node of
+  /// its own around it.
+  final String? pageRowValue;
+
+  /// The list each child of this box is a row of ([pageRows]).
+  final String? pageRowsValue;
   final Size? minimumTapTargetValue;
   final bool inputValue;
   final String? inputLabelValue;
@@ -1576,6 +1583,8 @@ class DVModifier {
     this.semanticButtonValue,
     this.semanticHeadingValue,
     this.semanticRoleValue,
+    this.pageRowValue,
+    this.pageRowsValue,
     this.minimumTapTargetValue,
     this.inputValue = false,
     this.inputLabelValue,
@@ -1645,6 +1654,8 @@ class DVModifier {
         semanticButtonValue = null,
         semanticHeadingValue = null,
         semanticRoleValue = null,
+        pageRowValue = null,
+        pageRowsValue = null,
         minimumTapTargetValue = null,
         inputValue = false,
         inputLabelValue = null,
@@ -1714,6 +1725,8 @@ class DVModifier {
     bool? semanticButtonValue,
     int? semanticHeadingValue,
     String? semanticRoleValue,
+    String? pageRowValue,
+    String? pageRowsValue,
     Size? minimumTapTargetValue,
     bool? inputValue,
     String? inputLabelValue,
@@ -1811,6 +1824,8 @@ class DVModifier {
       semanticRoleValue: clearInteraction
           ? null
           : (semanticRoleValue ?? this.semanticRoleValue),
+      pageRowValue: clearInteraction ? null : (pageRowValue ?? this.pageRowValue),
+      pageRowsValue: pageRowsValue ?? this.pageRowsValue,
       minimumTapTargetValue:
           minimumTapTargetValue ?? this.minimumTapTargetValue,
       inputValue: inputValue ?? this.inputValue,
@@ -2257,6 +2272,8 @@ class DVModifier {
         semanticHeadingValue:
             other.semanticHeadingValue ?? semanticHeadingValue,
         semanticRoleValue: other.semanticRoleValue ?? semanticRoleValue,
+        pageRowValue: other.pageRowValue ?? pageRowValue,
+        pageRowsValue: other.pageRowsValue ?? pageRowsValue,
         minimumTapTargetValue:
             other.minimumTapTargetValue ?? minimumTapTargetValue,
         inputValue: other.inputValue || inputValue,
@@ -2492,6 +2509,49 @@ class DVModifier {
       throw ArgumentError.value(name, 'name', 'a page slot is named with letters, digits, ".", "_" and "-"');
     }
     return semanticRole('slot:$name');
+  }
+
+  /// Mark this as one row of the list [name], whose rows change by request:
+  /// a hotel's house rules, its rooms, the courses of a school.
+  ///
+  /// The web-server binary serves each page as the build captured it, with
+  /// the rows the build saw. With every row marked, the build records where
+  /// each is, and the route's page data (`DVPageData(rows: {name: [...]})`)
+  /// gives the request's rows: the server lays out as many as the request
+  /// has, each saying its own text in its `pageSlot`s, and moves what follows
+  /// the list by the rows added or removed. [name] is letters, digits, `.`,
+  /// `_` and `-`.
+  DVModifier pageRow(String name) {
+    if (!RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(name)) {
+      throw ArgumentError.value(name, 'name', 'a page row is named with letters, digits, ".", "_" and "-"');
+    }
+    return _copyWith(pageRowValue: 'dartvel:row|$name');
+  }
+
+  /// Mark every child of this list, grid or row as a row of the list [name]
+  /// ([pageRow] on each, written once): the rows a `DVBox.builder` builds
+  /// from its items and the children a `DVBox.list` is handed alike.
+  DVModifier pageRows(String name) {
+    pageRow(name);
+    return _copyWith(pageRowsValue: 'dartvel:row|$name');
+  }
+
+  /// Give this box an id of its own on the page, so a link to
+  /// `<page>#<id>` opens the page scrolled to it and can be shared: a
+  /// comment's `comment-42`, a review, an answer.
+  ///
+  /// The page shell follows the address after `#` to a heading's id or to an
+  /// anchor, as a browser follows a link to an element, and keeps looking for
+  /// a while when the box is not drawn yet -- a comment loaded from the server
+  /// after the page took over. The server-rendered document carries the same
+  /// id on the block it writes for the box (`DVDocumentBlock.paragraph(...,
+  /// anchor:)`), so the link works before Flutter has started too. [id] is a
+  /// letter, then letters, digits, `-`, `_`, `:` and `.`.
+  DVModifier anchor(String id) {
+    if (!dvIsPageAnchor(id)) {
+      throw ArgumentError.value(id, 'id', 'an anchor is a letter, then letters, digits, "-", "_", ":" and "."');
+    }
+    return semanticRole('$dvPageAnchorRole$id');
   }
 
   /// Mark this as a heading at [level].
@@ -3319,6 +3379,17 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         ],
       );
     }
+    // A box smaller than its tap target keeps the target's size (the press,
+    // the fill, the focus ring and the server-rendered button all take it)
+    // and puts what it holds in the middle of it. Without this the minimum
+    // reached the content too: a text control's words were stretched to the
+    // whole target and painted in its top-left corner (the comments module's
+    // "Reply" and "Link" sat high and to the left of their own buttons).
+    // The factors of 1 make this the size of its content wherever the
+    // content is larger than the target, so nothing there moves.
+    if (content != null && m?.minimumTapTargetValue != null && m?.alignmentValue == null) {
+      content = Align(widthFactor: 1, heightFactor: 1, child: content);
+    }
     final decoration = BoxDecoration(
       // Null when a gradient is set: Flutter asserts if a BoxDecoration
       // carries both, and the gradient is the more specific instruction.
@@ -3567,6 +3638,12 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
       }
     }
 
+    // A row of a list whose length changes by request (pageRow): a node of
+    // its own around the row, for the build to find it.
+    if (m?.pageRowValue != null) {
+      result = Semantics(container: true, identifier: m!.pageRowValue, child: result);
+    }
+
     if (gestures != null) result = gestures.announce(result);
 
     result = dvWrapDragDrop(result, m?.dropTargetValue, m?.draggableValue);
@@ -3615,7 +3692,20 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
   }
 
   Widget? _buildContent(BuildContext context) {
-    final builder = _itemBuilder;
+    // Each child a row of a request-sized list (DVModifier.pageRows).
+    final String? rows = _modifier?.pageRowsValue;
+    // A Dartvel widget takes the mark on its own modifier, so it lands inside
+    // what the widget is outermost (the Expanded a .fill() is, which only
+    // works as the list's direct child); anything else is wrapped.
+    Widget row(Widget child) => switch (child) {
+          _ when rows == null => child,
+          final DVModifierChain<Widget> chained when chained.chainModifier?.pageRowValue == null =>
+            chained.withModifier((chained.chainModifier ?? const DVModifier())._copyWith(pageRowValue: rows)),
+          Flexible() => child,
+          _ => Semantics(container: true, identifier: rows, child: child),
+        };
+    final Widget Function(BuildContext, T)? built = _itemBuilder;
+    final builder = built == null || rows == null ? built : (BuildContext context, T item) => row(built(context, item));
     final items = _items;
     if (builder != null && items != null) {
       return _buildDynamicCollection(context, items, builder);
@@ -3623,7 +3713,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
 
     final child = _child;
     if (child != null) return _maybeScrollable(child);
-    final children = _children;
+    final List<Widget>? handed = _children;
+    final children = handed == null || rows == null ? handed : <Widget>[for (final Widget child in handed) row(child)];
     if (children != null) return _buildStaticCollection(context, children);
     return null;
   }
@@ -5409,6 +5500,11 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
     // "heading".
     // Double tap, swipes and a custom gesture on text, as on a box; the
     // swipes are offered to a screen reader outside the text's own label.
+    // A row of a list whose length changes by request (pageRow): a node of
+    // its own around the text, which keeps its own role and slot.
+    if (modifier?.pageRowValue != null) {
+      result = Semantics(container: true, identifier: modifier!.pageRowValue, child: result);
+    }
     final DVGestureSet? gestures = modifier?.gestureSet;
     if (gestures != null) result = gestures.announce(gestures.wrap(result));
 
@@ -14090,16 +14186,31 @@ class _DVPageShellState extends State<DVPageShell> implements DVFindPage {
     }
     if (id == _followed) return;
     _followed = id;
-    _revealHeading(id, 30);
+    _revealHeading(id, 30, _followTicks);
   }
 
-  void _revealHeading(String id, int frames) {
+  /// How long the page keeps looking for what its address names: a comment
+  /// or a review is often fetched after the page took over, and a link to it
+  /// should still land on it once it arrives.
+  /// Ten seconds, a quarter second at a time.
+  static const int _followTicks = 40;
+
+  /// Looks for [id] on each of the next [frames] frames, then every quarter
+  /// second, [ticks] more times -- without asking for a frame of its own, so
+  /// a page whose address names nothing it has does not keep drawing.
+  void _revealHeading(String id, int frames, int ticks) {
     if (!mounted || _followed != id) return;
     unawaited(DVFindInPage.revealHeading(id).then((bool found) {
-      if (found || frames <= 0) return;
-      WidgetsBinding.instance
-        ..addPostFrameCallback((_) => _revealHeading(id, frames - 1))
-        ..scheduleFrame();
+      if (found || !mounted || _followed != id) return;
+      if (frames > 0) {
+        WidgetsBinding.instance
+          ..addPostFrameCallback((_) => _revealHeading(id, frames - 1, ticks))
+          ..scheduleFrame();
+        return;
+      }
+      if (ticks <= 0) return;
+      Timer(const Duration(milliseconds: 250),
+          () => _revealHeading(id, 0, ticks - 1));
     }));
   }
 

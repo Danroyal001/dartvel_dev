@@ -56,7 +56,7 @@ Widget _vsFirebasePage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where Firebase is ahead today.'),
       Bullets(<String>[
         'Cloud Firestore and the Realtime Database keep data in sync '

@@ -28,7 +28,7 @@ open source on a delay, rather than a promise that could be withdrawn.
 
 ## When this changes
 
-Contributions open once the API surface settles — concretely, once the sections
+Contributions open once the API surface settles. That means once the sections
 this project depends on are marked `Contract` rather than `Draft` in
 `docs/spec-status.json`. A contributor licence agreement will be required at
 that point, so that the licence can still be moved forward on everyone's behalf.

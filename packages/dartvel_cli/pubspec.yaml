@@ -1,6 +1,6 @@
 
 name: dartvel_cli
-description: CLI for dartvel v0.1 (routes + web client + backend configs)
+description: The dartvel command line tool. Create, run, build and deploy Dartvel apps, and generate their routes, client and backend.
 version: 3.50.14
 repository: https://github.com/Danroyal001/dartvel_dev
 homepage: https://dartvel.dev

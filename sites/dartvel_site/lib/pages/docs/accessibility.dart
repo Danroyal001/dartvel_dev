@@ -106,7 +106,8 @@ Widget _docsAccessibilityPage(BuildContext context) => const DocsArticle(
             Bullets(<String>[
               'semanticButton, semanticLabel, semanticHint and semanticHeading '
                   'sit on the same modifier chain as padding and colour.',
-              'minimumTapTarget() grows the box to a size a finger can hit.',
+              'minimumTapTarget() grows the box to a size a finger can hit, and '
+                  'puts what it holds in the middle of it.',
               'context.screen.reducedMotion follows the system setting: '
                   'Remove animations on Android, Reduce Motion on iOS and '
                   'prefers-reduced-motion on the web.',
@@ -212,8 +213,8 @@ Widget _docsAccessibilityPage(BuildContext context) => const DocsArticle(
                 'text that comes from data is empty. A finding on such a page '
                 'says so, names the calls and the captured tree. A level 1 '
                 'heading that is there but empty because its data was missing '
-                'is printed as something to check, not failed; an empty one on '
-                'a page that asked for no data, or no level 1 at all, fails.'),
+                'is printed as something to check and does not fail. An empty one '
+                'on a page that asked for no data, or no level 1 at all, fails.'),
             DocsNote('Chrome is needed',
                 'The audit reads a real browser\'s tree. On a machine with no '
                 'Chrome the build still finishes, and the audit does not run.'),

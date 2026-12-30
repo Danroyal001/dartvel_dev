@@ -189,17 +189,17 @@ void main() {
       (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');
     expect(server.lastList['limit'], <String>['50']);
-    expect(find.text('1–50 of 120'), findsOneWidget);
+    expect(find.text('1-50 of 120'), findsOneWidget);
     expect(find.text('Person 51'), findsNothing);
 
     await _press(tester, 'dv-studio-records-next');
     await tester.pumpAndSettle();
     expect(server.lastList['offset'], <String>['50']);
-    expect(find.text('51–100 of 120'), findsOneWidget);
+    expect(find.text('51-100 of 120'), findsOneWidget);
 
     await _press(tester, 'dv-studio-records-next');
     await tester.pumpAndSettle();
-    expect(find.text('101–120 of 120'), findsOneWidget);
+    expect(find.text('101-120 of 120'), findsOneWidget);
     expect(
       tester.getSemantics(_key('dv-studio-records-next')),
       isNot(matchesSemantics(hasEnabledState: true, isEnabled: true)),
@@ -236,7 +236,7 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 1));
     expect(server.lastList['q'], <String>['lovelace']);
     expect(find.text('Ada Lovelace'), findsOneWidget);
-    expect(find.text('1–1 of 1'), findsOneWidget);
+    expect(find.text('1-1 of 1'), findsOneWidget);
   });
 
   testWidgets('a filter by a field value', (WidgetTester tester) async {
@@ -250,12 +250,103 @@ void main() {
     await tester.tap(find.text('paid').last);
     await tester.pumpAndSettle();
     expect(server.lastList['filter'], <String>['tier:paid']);
-    expect(find.text('1–40 of 40'), findsOneWidget);
+    expect(find.text('1-40 of 40'), findsOneWidget);
 
     await _press(tester, 'dv-studio-records-filter-clear');
     await tester.pumpAndSettle();
     expect(server.lastList['filter'], isNull);
-    expect(find.text('1–50 of 120'), findsOneWidget);
+    expect(find.text('1-50 of 120'), findsOneWidget);
+  });
+
+  testWidgets('filters say how they compare, and every filter applies',
+      (WidgetTester tester) async {
+    await _at(tester, server, '/__studio/models/User');
+    await _press(tester, 'dv-studio-records-filter-field');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tier').last);
+    await tester.pumpAndSettle();
+    await _press(tester, 'dv-studio-records-filter-op');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('is not').last);
+    await tester.pumpAndSettle();
+    await _press(tester, 'dv-studio-records-filter-value');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('paid').last);
+    await tester.pumpAndSettle();
+    expect(server.lastList['filter'], <String>['tier.ne:paid']);
+    expect(find.text('Tier is not paid'), findsOneWidget);
+
+    // A second filter is added to the first, not put in its place.
+    await _press(tester, 'dv-studio-records-filter-field');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Name').last);
+    await tester.pumpAndSettle();
+    await _press(tester, 'dv-studio-records-filter-op');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('contains').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.descendant(
+            of: _key('dv-studio-records-filter-value'),
+            matching: find.byType(EditableText)),
+        'Person 1');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(server.lastList['filter'],
+        <String>['tier.ne:paid', 'name.contains:Person 1']);
+    expect(find.text('Name contains Person 1'), findsOneWidget);
+
+    // Each filter comes off on its own, named for a screen reader.
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    expect(tester.getSemantics(_key('dv-studio-records-filter-remove-0')).label,
+        contains('Tier is not paid'));
+    semantics.dispose();
+    await _press(tester, 'dv-studio-records-filter-remove-0');
+    await tester.pumpAndSettle();
+    expect(server.lastList['filter'], <String>['name.contains:Person 1']);
+  });
+
+  testWidgets('a view is saved for this account and opened again',
+      (WidgetTester tester) async {
+    await _at(tester, server, '/__studio/models/User?filter=tier:paid&sort=name&order=desc');
+    await _press(tester, 'dv-studio-records-views');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save this view…').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.descendant(
+            of: _key('dv-studio-records-view-name'),
+            matching: find.byType(EditableText)),
+        'Paid people');
+    await _press(tester, 'dv-studio-records-view-save');
+    await tester.pumpAndSettle();
+    final Map<Object?, Object?> kept =
+        server.preferences['table:User']! as Map<Object?, Object?>;
+    expect(kept['views'], <String, Object?>{
+      'Paid people': 'sort=name&order=desc&filter=tier%3Apaid',
+    });
+
+    await _press(tester, 'dv-studio-records-filter-clear');
+    await tester.pumpAndSettle();
+    expect(server.lastList['filter'], isNull);
+
+    await _press(tester, 'dv-studio-records-views');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paid people').last);
+    await tester.pumpAndSettle();
+    expect(server.lastList['filter'], <String>['tier:paid']);
+    expect(server.lastList['sort'], <String>['name']);
+    expect(server.lastList['order'], <String>['desc']);
+
+    // Hiding a column keeps the saved views.
+    await _press(tester, 'dv-studio-records-columns');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tier').last);
+    await tester.pumpAndSettle();
+    final Map<Object?, Object?> after =
+        server.preferences['table:User']! as Map<Object?, Object?>;
+    expect(after['hidden'], <Object?>['tier']);
+    expect((after['views']! as Map).keys, <Object?>['Paid people']);
   });
 
   testWidgets('several records chosen and deleted at once, after asking',
@@ -284,7 +375,7 @@ void main() {
         <String, Object?>{'key': 'user-002', 'version': 1},
       ],
     });
-    expect(find.text('1–50 of 118'), findsOneWidget);
+    expect(find.text('1-50 of 118'), findsOneWidget);
     expect(_key('dv-studio-records-bulk-delete'), findsNothing,
         reason: 'what was chosen is gone, so nothing is chosen');
   });
@@ -320,7 +411,7 @@ void main() {
     expect(server.lastList['order'], <String>['desc']);
     expect(server.lastList['filter'], <String>['tier:paid']);
     expect(server.lastList['q'], <String>['person']);
-    expect(find.text('1–40 of 40'), findsOneWidget);
+    expect(find.text('1-40 of 40'), findsOneWidget);
   });
 
   testWidgets('every new control is named, and its tooltip says the same',
@@ -360,7 +451,8 @@ void main() {
           isFocusable: true,
           hasTapAction: true,
           hasFocusAction: true,
-          label: 'Choose user-001',
+          // By what the record is called, not its key.
+          label: 'Choose Person 1',
         ));
     semantics.dispose();
   });
@@ -397,7 +489,7 @@ void main() {
     await _press(tester, 'dv-studio-records-page-3');
     await tester.pumpAndSettle();
     expect(server.lastList['offset'], <String>['100']);
-    expect(find.text('101–120 of 120'), findsOneWidget);
+    expect(find.text('101-120 of 120'), findsOneWidget);
   });
 
   testWidgets('a column is hidden, and stays hidden for this person',

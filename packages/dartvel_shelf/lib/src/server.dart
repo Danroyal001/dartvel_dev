@@ -19,7 +19,7 @@ import 'package:dartvel_core/dartvel.dart'
 
 import 'generated/bindings.dart' as gen; // produced by ffigen via build hook
 import 'package:dartvel_core/http.dart';
-import 'package:dartvel_core/framework.dart' show DVAssetHttpPolicy, DVAssetSources;
+import 'package:dartvel_core/framework.dart' show DVAssetHttpPolicy, DVAssetSources, DVRecordPreview;
 
 import 'ffi_string.dart';
 import 'native_library.dart';
@@ -33,6 +33,7 @@ import 'request_body.dart';
 import 'request_queue.dart';
 import 'web_socket.dart';
 import 'ssr_helper.dart';
+import 'capture_answers_serving.dart' show dvServingApp;
 import 'page_policy.dart';
 import 'package:ffi/ffi.dart' as pkgffi;
 
@@ -509,14 +510,16 @@ Future<ServerHandle> serve(
       return Router.measure(req, () async {
         final resp = await handler(req);
         if (resp.status == 404 && req.method == 'GET') {
-          return dvServePage(req, spaRoot, pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes);
+          // The page, saying this visitor's values where the capture said the
+          // sample's: its capture answers are read again through [handler].
+          return dvServingApp(handler, () => dvServePage(req, spaRoot, pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes));
         }
         // HEAD is GET without the body. Answering it 404 told an uptime
         // monitor, a link checker and a crawler that asks HEAD first that a
         // page served to every browser was not there.
         if (resp.status == 404 && req.method == 'HEAD') {
-          final page = await dvServePage(req, spaRoot,
-              pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes);
+          final page = await dvServingApp(handler, () => dvServePage(req, spaRoot,
+              pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes));
           return Response(page.status,
               headers: page.headers, body: const Stream<List<int>>.empty());
         }
@@ -556,7 +559,13 @@ Future<ServerHandle> serve(
   // pages as well as the router: installed on the router alone, a link-only
   // preview's whole web build would be readable by anybody and every file
   // indexable.
-  final effective = preview == null ? routed : preview.wrap(routed);
+  // A draft record's preview link: that one record read as its draft holds
+  // it, around the assembled page as well as the app's own calls after it
+  // loads, and the answer never cached or indexed. Nothing changes for a
+  // request with no link.
+  final Future<Response> Function(Request) previewing =
+      DVRecordPreview.wrap(routed);
+  final effective = preview == null ? previewing : preview.wrap(previewing);
 
   final activeSubscriptions = <int, StreamSubscription<List<int>>>{};
   final activeStreamStates = <int, _StreamResponseState>{};
@@ -1069,7 +1078,7 @@ Future<ServerHandle> serve(
     // reader into the FFI layer to find out that a port was in use.
     final reason = switch (serverId) {
       -2 => 'could not parse "$host:$port" as an address',
-      -3 => 'could not bind $host:$port — in use, or not permitted',
+      -3 => 'could not bind $host:$port: in use, or not permitted',
       _ => 'aw_start failed ($serverId)',
     };
     throw StateError('dartvel: $reason');
@@ -1093,8 +1102,8 @@ Future<ServerHandle> serve(
     unawaited(Future<void>.delayed(const Duration(seconds: 1), () async {
       if (stopped) return;
       try {
-        final DVCacheWarmResult warmed = await dvWarmRenderedPages(root,
-            origin: origin, pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes, stopped: () => stopped);
+        final DVCacheWarmResult warmed = await dvServingApp(handler, () => dvWarmRenderedPages(root,
+            origin: origin, pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes, stopped: () => stopped));
         stderr.writeln(warmed.describe());
       } on Object catch (error) {
         stderr.writeln('dartvel: cache warm stopped (${error.runtimeType})');

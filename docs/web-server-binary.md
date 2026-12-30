@@ -11,7 +11,10 @@ go. Both survive a restart and a new release, as long as `DARTVEL_DATA_DIR`
 is outside the releases folder. An application that sets another store in
 its own boot (`DV.FileStorage.configure(S3FileStorageAdapter(...))`, Google
 Cloud Storage, Azure) keeps it; the binary only replaces the in-memory
-default. Back the data directory up as one folder.
+default. Back the data directory up as one folder. `dartvel dev` keeps
+its files the same way, in `files/` under `DARTVEL_DATA_DIR` or the
+project's `.dartvel` folder (ignored by git), so a development backend
+restarted on a change keeps its uploads too (`dvKeepServerFilesIn`).
 
 ## Layout
 

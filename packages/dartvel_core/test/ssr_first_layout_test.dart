@@ -1358,6 +1358,67 @@ void main() {
       expect(out, contains('.dvl .dvo{display:none}'));
     });
 
+    // Hotel room cards, 3.50.14: a card link whose name is some of what it
+    // paints ("Standard Room, ₦35,000 a night") had those words as its text,
+    // and the rest it paints (the room's summary, its beds and size) drawn as
+    // decoration: not found by Ctrl+F, not selectable, and not in the page
+    // the capture answers line up.
+    test("a link painting more than its name carries the rest as its own findable text too", () {
+      const String doc = '<a href="/room/standard" title="Standard Room, ₦35,000 a night" aria-label="Standard Room, ₦35,000 a night">'
+          '<span>Standard Room</span>, <span>₦35,000 a night</span></a>\n';
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            _text('Standard Room', <num>[30, 210, 200, 24], z: 3),
+            _text('A quiet room with a work desk.', <num>[30, 240, 300, 20], z: 3),
+            _text('₦35,000 a night', <num>[30, 270, 200, 24], z: 3),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'a', 'href': '/room/standard', 'name': 'Standard Room, ₦35,000 a night', 'r': <num>[20, 10, 340, 300]},
+          ]),
+        ]),
+      );
+      expect(out, matches(RegExp(r'<a id="dva\d+"[^>]*>(?:(?!</a>).)*<span id="dvr\d+" class="dvo" aria-hidden="true">A quiet room with a work desk.</span>')), reason: out);
+      expect(out, isNot(contains('content:"A quiet room')));
+      expect(out, contains('aria-label="Standard Room, ₦35,000 a night"'));
+    });
+
+    // hotel-dv, 3.50.15: the first room card, cut by the bottom of a phone's
+    // screen, reached as far down as it is tall at another width, and took
+    // the next card's summary as its own words.
+    test("a link takes only the painted words no other link's own box holds", () {
+      const String doc = '<a href="/room/standard" title="Standard Room" aria-label="Standard Room"><span>Standard Room</span></a>\n'
+          '<a href="/room/twin" title="Twin Room" aria-label="Twin Room"><span>Twin Room</span></a>\n';
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            _text('Standard Room', <num>[30, 610, 200, 24], z: 3),
+            _text('A bright, simple room.', <num>[30, 640, 300, 20], z: 3),
+            _text('Twin Room', <num>[30, 830, 200, 24], z: 3),
+            _text('Two double beds.', <num>[30, 860, 300, 20], z: 3),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'a', 'href': '/room/standard', 'name': 'Standard Room', 'r': <num>[20, 600, 340, 200]},
+            <String, Object?>{'k': 'a', 'href': '/room/twin', 'name': 'Twin Room', 'r': <num>[20, 820, 340, 100]},
+          ]),
+          _width(1024, <Map<String, Object?>>[
+            _text('Standard Room', <num>[30, 410, 200, 24], z: 3),
+            _text('A bright, simple room.', <num>[30, 440, 300, 20], z: 3),
+            _text('Twin Room', <num>[400, 410, 200, 24], z: 3),
+            _text('Two double beds.', <num>[400, 440, 300, 20], z: 3),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'a', 'href': '/room/standard', 'name': 'Standard Room', 'r': <num>[20, 400, 340, 300]},
+            <String, Object?>{'k': 'a', 'href': '/room/twin', 'name': 'Twin Room', 'r': <num>[390, 400, 340, 300]},
+          ]),
+        ]),
+      );
+      final RegExp twin = RegExp(r'<a id="dva\d+" href="/room/twin"[^>]*>(?:(?!</a>).)*class="dvo" aria-hidden="true">Two double beds.</span>');
+      expect(out, matches(twin), reason: out);
+      final RegExp standard = RegExp(r'<a id="dva\d+" href="/room/standard"[^>]*>((?:(?!</a>).)*)</a>');
+      expect(standard.firstMatch(out)!.group(1), isNot(contains('Two double beds')));
+      expect(standard.firstMatch(out)!.group(1), contains('A bright, simple room.'));
+    });
+
     test('painted icon glyphs inside a link stay drawn by the layer, not made its text', () {
       const String doc = '<a href="/menu" title="Open the menu" aria-label="Open the menu">Open the menu</a>\n';
       final String out = dvSsrFirstLayout(

@@ -102,8 +102,8 @@ Widget _docsFormsPage(BuildContext context) => const DocsArticle(
           'Each field keeps its own name, focus and text when something '
               'appears beside it. A line put above the fields when a save '
               'is refused, or a field added above the others, does not '
-              'move one field onto the next: a field is known by its '
-              'label, not by its place in the list, in a grid too.',
+              'move one field onto the next. A field is known by its '
+              'label, so its place in the list does not matter, in a grid too.',
           'Enter follows the order the fields are drawn in, also after a '
               'field is added above the others: it goes to the field drawn '
               'next and submits from the one drawn last.',
@@ -188,6 +188,50 @@ Widget _docsFormsPage(BuildContext context) => const DocsArticle(
               'is typed there is kept when the app takes over.',
           'Every password field in Dartvel has it: forms, the sign-in '
               'and account pages, and Studio\'s sign-in and setup.',
+        ]),
+      ],
+    ),
+    DocsSection(
+      id: 'without-javascript',
+      title: 'A form that sends with JavaScript off',
+      children: <Widget>[
+        DocsText(
+          'A page\'s data can name a form that posts to a backend function: '
+          'DVDocumentBlock.form(DVDocumentForm(action: \'/contact/send\', '
+          'fields: [...], submit: \'Send message\', next: \'/contact/sent\')). '
+          'The server writes it as a real form, so it sends before the app has '
+          'loaded and in a browser with scripting off. Once the app has taken '
+          'over, the same function is called as JSON and none of this runs.',
+        ),
+        Bullets(<String>[
+          'Each field is a parameter of the function, with its label, its '
+              'type (text, email, textarea and the other input types) and '
+              'its autofill hint. A required field is announced to a screen '
+              'reader; the browser\'s own bubble is not used, so the server '
+              'says what is wrong in your words.',
+          'The function\'s checks all run as they do for the app: its rules, '
+              'its rate limit, and the form proof. The server draws the form '
+              'with a fresh signed stamp and the honeypot, so a function '
+              'declared formProof: DVFormCheck.required takes the form and '
+              'still refuses a script posting without one.',
+          'The page answers with a redirect. Accepted: on to the form\'s next '
+              'page, at its own address. Refused by the rules, the proof, a '
+              'DVRefusal or a result that is a DVFormAnswer saying no: back '
+              'to the form, drawn again with what was typed and each problem '
+              'next to its field.',
+          'With JavaScript off, the fields and the button look like the app\'s '
+              'own: the fill, border, corners and colours the app gives them, in '
+              'light and dark, not the browser\'s grey boxes.',
+          'A plain form cannot send the CSRF header, so the post must say it '
+              'came from this site: the browser\'s Sec-Fetch-Site, or its '
+              'Origin. A post from another site is refused.',
+          'A page with a form is drawn per request and never kept whole, so '
+              'nobody is handed somebody else\'s stamp.',
+          'Where the page the build captured already draws the form, that '
+              'page is served and its own fields and button are made the form, '
+              'so the first frame is the app\'s and the app takes over in '
+              'place. Only a form the capture does not draw is written into '
+              'the page\'s data document.',
         ]),
       ],
     ),

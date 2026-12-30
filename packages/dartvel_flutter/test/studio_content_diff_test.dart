@@ -206,7 +206,7 @@ void main() {
       'lede': <String>['action', 'fontSize (tablet)'],
     });
     final DVPagePropertyChange action = diff.nodes.last.properties.first;
-    expect(action.fromText, '—');
+    expect(action.fromText, 'Not set');
     expect(action.toText, 'type: navigate, to: /signup');
   });
 

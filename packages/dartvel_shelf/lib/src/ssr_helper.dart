@@ -3,13 +3,14 @@ import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
     show dvSitemapWithout, DVSiteAddress, DVSitemapSource, dvSitemapWithLive, DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry, DVImageVariants, DVStudioMediaLibrary;
 import 'package:dartvel_core/dv.dart' show DV;
-import 'package:dartvel_core/dartvel.dart' show DVInterfaceText;
+import 'package:dartvel_core/dartvel.dart' show DVInterfaceText, dvWithDocumentForms, dvWithRequestSession;
 import 'package:dartvel_core/http.dart';
 import 'package:dartvel_core/framework.dart' show dvAssetPath;
 import 'package:dartvel_core/framework.dart' show DVRenderedPageCache, DVRenderedPage, dvRenderedPagesGeneration, dvMayCacheRenderedPage, dvRenderedPageKey, dvRenderedPageHeaders, dvRenderedPageNotModified, dvPageResolverIsStatic;
 
 import 'package:meta/meta.dart' show visibleForTesting;
 
+import 'capture_answers_serving.dart';
 import 'image_endpoint.dart' show dvImageVariantCacheDir, dvImageVariantResponse, dvImageVariantsFor;
 import 'site_files.dart';
 
@@ -149,7 +150,10 @@ Future<Response> _handleSsrFallback(
   // assembled from it on request, with the route's data from the resolver
   // the backend was started with, by the declared mode.
   if (dvSiteHash(spaRoot, 'dartvel_routes.json') != null) {
-    Future<Response> render() => _fromManifest(req, html, spaRoot: spaRoot, pageData: pageData, cache: cache, pageStore: pageStore, publishedRoutes: publishedRoutes, overrides: overrides);
+    // In the request's session scope: a page whose data holds a form reads
+    // what a refused post left there (DVDocumentBlock.form). A page that does
+    // not never touches it, so it sets no cookie.
+    Future<Response> render() => dvWithRequestSession<Response>(req, () => _fromManifest(req, html, spaRoot: spaRoot, pageData: pageData, cache: cache, pageStore: pageStore, publishedRoutes: publishedRoutes, overrides: overrides));
     // The page render as a span of its own inside the request's, so the
     // time spent resolving the route's data and assembling its HTML is
     // separate from the time the router and the middleware took. Named
@@ -513,11 +517,16 @@ Future<Response> _fromManifest(
   // missing path). Only its body is marked with the address in the bar.
   // A guarded route's captured page is its signed-out screen
   // (keptInPlace): a reader who is signed in is not sent it.
-  final DVRoutePage? manifestPage = routePage is Map && !(keptInPlace && !signedOut)
-      ? DVRoutePage.fromJson(routePage.cast<String, Object?>())
+  // The captured page, saying this visitor's values where the build drew the
+  // capture answers' sample (capture_answers_serving.dart).
+  final DVRoutePage? capturedPage = routePage is Map ? await _sayingVisitors(req, manifest, DVRoutePage.fromJson(routePage.cast<String, Object?>())) : null;
+  final DVRoutePage? manifestPage = capturedPage != null && !(keptInPlace && !signedOut)
+      ? capturedPage
       : null;
   final bool notFoundPage = missing && data == null && manifestPage != null;
-  final String page = data == null && manifestPage != null
+  // A form in the data's document is drawn with this request's parts: its
+  // stamp, and what a refused post left (DVDocumentFormState).
+  final String page = await dvWithDocumentForms(data?.hasForm ?? false, pagePath, () => data == null && manifestPage != null
       ? dvRenderRoutePage(shell, notFoundPage ? manifestPage.at(manifestPage.route, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl) : manifestPage.at(pagePath, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl),
           documentPath: notFoundPage ? pagePath : null,
           onUncaptured: (String r) => stderr.writeln('dartvel: $r has no captured page; serving its source text'))
@@ -526,7 +535,7 @@ Future<Response> _fromManifest(
       : dvRenderPage(shell: shell, path: pagePath, data: data, siteUrl: pageSiteUrl, siteName: siteName, description: pageSite.description, image: pageSite.image,
           // The route's manifest entry: its hreflang alternates, robots and
           // schema type, which the data does not carry.
-          route: routePage is Map ? DVRoutePage.fromJson(routePage.cast<String, Object?>()).at(pagePath, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl) : null);
+          route: capturedPage != null ? capturedPage.at(pagePath, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl) : null));
   // On a mounted host a link to a route outside the mount is that route's
   // URL on the host that owns it; left a path, it names a page this host
   // does not have.
@@ -539,6 +548,16 @@ Future<Response> _fromManifest(
   // keep, and the address's real content is not its to see.
   if (keptInPlace && signedOut) answer.headers.set('x-robots-tag', 'noindex, nofollow');
   return answer;
+}
+
+/// [page] saying [req]'s visitor's values: the manifest's capture answers
+/// read again as that visitor, and lined up with the sample's.
+Future<DVRoutePage> _sayingVisitors(Request req, Map<String, Object?> manifest, DVRoutePage page) async {
+  final Object? sample = manifest['captureAnswers'];
+  if (sample is! Map || !(page.html?.contains('data-dv-data') ?? false)) return page;
+  final Map<String, Object?> answers = sample.cast<String, Object?>();
+  final Map<String, Object?>? read = await dvReadCaptureAnswers(req, answers);
+  return read == null ? page : page.saying(answers, read);
 }
 
 /// The page for [path] as three writes, the first before the data: the

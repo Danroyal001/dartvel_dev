@@ -17,11 +17,17 @@ import 'dart:async';
 
 import 'package:dartvel_core/dartvel.dart'
     show DVFindBlock, dvFindMatch, dvHeadingIds;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../accessibility/reduced_motion.dart';
+
+/// What `DVModifier.anchor(id)` puts before the id in the box's semantics
+/// identifier (after Dartvel's own `dartvel:` role prefix).
+const String dvPageAnchorRole = 'anchor:';
+const String _anchorIdentifier = 'dartvel:$dvPageAnchorRole';
 
 /// A page the browser's find can reach: what `DVPageShell` registers.
 abstract class DVFindPage {
@@ -91,15 +97,23 @@ abstract final class DVFindInPage {
     if (root is! Element) return const <DVFoundParagraph>[];
 
     final List<DVFoundParagraph> found = <DVFoundParagraph>[];
+    // The anchor a box declared, waiting for the first paragraph inside it:
+    // that paragraph is where a link to the box lands.
+    List<String?> anchor = <String?>[null];
     void visit(Element element, int? heading) {
       final Widget widget = element.widget;
       // What the page keeps built and does not show -- a tab behind another,
       // a step not reached -- is not what the reader is searching.
       if (widget is Offstage && widget.offstage) return;
       int? level = heading;
+      final List<String?> outer = anchor;
       if (widget is Semantics) {
         final int? declared = widget.properties.headingLevel;
         if (declared != null && declared > 0) level = declared;
+        final String? identifier = widget.properties.identifier;
+        if (identifier != null && identifier.startsWith(_anchorIdentifier)) {
+          anchor = <String?>[identifier.substring(_anchorIdentifier.length)];
+        }
       }
       if (element is RenderObjectElement) {
         final RenderObject render = element.renderObject;
@@ -109,12 +123,14 @@ abstract final class DVFindInPage {
             includePlaceholders: false,
           );
           if (text.trim().isNotEmpty) {
-            found.add(DVFoundParagraph(
-                element, DVFindBlock(text, headingLevel: level)));
+            found.add(DVFoundParagraph(element,
+                DVFindBlock(text, headingLevel: level, anchor: anchor[0])));
+            anchor[0] = null;
           }
         }
       }
       element.visitChildElements((Element child) => visit(child, level));
+      anchor = outer;
     }
 
     root.visitChildElements((Element child) => visit(child, null));
@@ -236,6 +252,9 @@ abstract final class DVFindInPage {
       duration: still ? Duration.zero : const Duration(milliseconds: 300),
       curve: Curves.easeInOut,
     );
+    // A box a link names -- one comment among many -- is marked as a find
+    // match is, so the reader sees which one the link meant.
+    if (found[index].block.anchor == id && target.mounted) _highlight(target);
     return true;
   }
 

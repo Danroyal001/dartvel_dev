@@ -16,6 +16,7 @@ import 'dart:convert';
 
 import '../database/records.dart';
 import '../database/sql_compiler.dart';
+import '../observability/observability.dart' show DVObservability;
 import 'model_relations.dart' show DVInclude;
 import 'record_history.dart' show DVRecord, DVRecordTable;
 
@@ -28,6 +29,45 @@ class DVNotFoundError implements Exception {
 
   @override
   String toString() => 'DVNotFoundError: no $model matches the query';
+}
+
+/// Thrown building a model from a stored record that lacks [field], which
+/// the model declares non-nullable with no default: it was stored before
+/// the field was required, or written around the model. Declare a default
+/// or backfill the record.
+///
+/// A query, `find` and `all` leave such a record out, and report it once,
+/// rather than fail: a page showing the model treats it as not there (a
+/// 404), and every other record still shows.
+class DVIncompleteRecordError extends StateError {
+  DVIncompleteRecordError(this.model, this.field, this.key)
+      : super('Dartvel: $model.$field is missing or null in record $key; '
+            'declare a default or backfill the record.');
+
+  final String model;
+  final String field;
+  final Object? key;
+}
+
+final Set<String> _reportedIncomplete = <String>{};
+
+/// [records] built with [load], leaving out each one that lacks a field its
+/// model cannot do without ([DVIncompleteRecordError]), reported once per
+/// record per process so a page read often does not flood the log.
+List<M> dvLoadEach<M>(Iterable<DVRecord> records, M Function(DVRecord) load) {
+  final List<M> models = <M>[];
+  for (final DVRecord record in records) {
+    try {
+      models.add(load(record));
+    } on DVIncompleteRecordError catch (error) {
+      if (_reportedIncomplete.length < 10000 &&
+          _reportedIncomplete.add('${error.model}/${error.key}/${error.field}')) {
+        DVObservability.logger.warn('${error.message} It is left out of what '
+            'reads ${error.model} until then.');
+      }
+    }
+  }
+  return models;
 }
 
 /// The row a query lambda is given. A generated extension on `DVRow<Order>`
@@ -388,7 +428,12 @@ class DVQuerySource<M> {
   /// whose stored references have to be fetched first -- with [loadMany],
   /// which sees every record of a result at once so one statement loads each
   /// reference however many records there are.
-  const DVQuerySource({required this.table, this.load, this.loadMany})
+  const DVQuerySource({
+    required this.table,
+    this.load,
+    this.loadMany,
+    this.required = const <String>[],
+  })
     : assert(load != null || loadMany != null, 'give load or loadMany');
 
   /// The record table under the model, resolved when a query runs so the
@@ -400,6 +445,13 @@ class DVQuerySource<M> {
 
   /// All of a result's records as models, references loaded.
   final Future<List<M>> Function(List<DVRecord> records)? loadMany;
+
+  /// The columns a record cannot be read back without: the fields the model
+  /// declares non-nullable with no default. A record with one of them empty
+  /// throws [DVIncompleteRecordError] when loaded, so queries leave it out in
+  /// the database, and their counts, sums and pages agree with what they
+  /// show.
+  final List<String> required;
 }
 
 /// A page found by number, with the total count: `paginate`.
@@ -510,6 +562,19 @@ final class DVQuery<M> {
 
   final DVQuerySource<M> _source;
   final DVFilter? _where;
+
+  /// [_where] and, for each column the model cannot read a record without,
+  /// that it has a value: what every read, count, sum and page uses, so a
+  /// record the model cannot load is left out in the database rather than
+  /// dropped after it was counted.
+  DVFilter? get _readable {
+    final List<String> required = _source.required;
+    if (required.isEmpty) return _where;
+    return DVFilter.all(<DVFilter>[
+      ?_where,
+      for (final String column in required) DVFilter.isNotNull(DVSqlCompiler.name(column)),
+    ]);
+  }
   final List<DVOrder<Object?>> _order;
   final int? _limit;
   final int? _offset;
@@ -593,7 +658,7 @@ final class DVQuery<M> {
     final Future<List<M>> Function(List<DVRecord>)? many = _source.loadMany;
     final List<M> models = many != null
         ? await many(list)
-        : <M>[for (final DVRecord r in list) _source.load!(r)];
+        : dvLoadEach<M>(list, _source.load!);
     if (models.isNotEmpty) {
       for (final DVInclude<M> include in _includes) {
         await include.attach(models);
@@ -610,7 +675,7 @@ final class DVQuery<M> {
   ];
 
   Future<List<DVRecord>> _select({int? limit}) => _source.table().select(
-    where: _where,
+    where: _readable,
     orderBy: _sorts,
     limit: limit ?? _limit,
     offset: _offset,
@@ -620,10 +685,15 @@ final class DVQuery<M> {
   /// Every record the query picks.
   Future<List<M>> all() async => _models(await _select());
 
-  /// The first record, or null when there is none.
+  /// The first record, or null when there is none. A record its model
+  /// cannot read back ([DVIncompleteRecordError]) is passed over for the
+  /// next one.
   Future<M?> firstOrNull() async {
     final List<DVRecord> records = await _select(limit: 1);
-    return records.isEmpty ? null : (await _models(records)).single;
+    if (records.isEmpty) return null;
+    final M? first = (await _models(records)).firstOrNull;
+    if (first != null || _limit == 1) return first;
+    return (await _models(await _select())).firstOrNull;
   }
 
   /// The first record; throws [DVNotFoundError] when there is none.
@@ -641,7 +711,7 @@ final class DVQuery<M> {
   /// `limit` and `offset`, as `count` over a page of results would not be
   /// the total.
   Future<int> count() => _source.table().countWhere(
-    where: _where,
+    where: _readable,
     withDeleted: _withDeleted,
   );
 
@@ -652,7 +722,7 @@ final class DVQuery<M> {
       _source.table().aggregate(
         function,
         DVSqlCompiler.name(field.column),
-        where: _where,
+        where: _readable,
         withDeleted: _withDeleted,
       );
 
@@ -677,7 +747,7 @@ final class DVQuery<M> {
     final DVRecordTable table = _source.table();
     final int total = await count();
     final List<DVRecord> records = await table.select(
-      where: _where,
+      where: _readable,
       orderBy: <DVSort>[for (final DVOrder<Object?> o in _totalOrder(table.key)) o._sort],
       limit: perPage,
       offset: (page - 1) * perPage,
@@ -697,7 +767,7 @@ final class DVQuery<M> {
     _checkPaging(page, perPage);
     final DVRecordTable table = _source.table();
     final List<DVRecord> records = await table.select(
-      where: _where,
+      where: _readable,
       orderBy: <DVSort>[for (final DVOrder<Object?> o in _totalOrder(table.key)) o._sort],
       limit: perPage + 1,
       offset: (page - 1) * perPage,
@@ -724,7 +794,7 @@ final class DVQuery<M> {
     final DVRecordTable table = _source.table();
     final List<DVOrder<Object?>> order = _totalOrder(table.key);
     final String digest = _digest(order);
-    DVFilter? narrowed = _where;
+    DVFilter? narrowed = _readable;
     if (after != null) {
       final List<Object?> values = _readCursor(after, digest, order.length);
       final DVFilter beyond = _keyset(order, values);

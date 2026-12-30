@@ -10,6 +10,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../modules/module_slots.dart' show dvCaptureModulesOff;
 import '../seo/paint_snapshot.dart';
 import '../seo/seo_card_view.dart';
 
@@ -27,6 +28,9 @@ const String _global = '__dartvelCapture';
 ///   elsewhere is read with a fresh load instead.
 /// * `snapshot()` is what the app painted, as JSON (`dvPaintSnapshot`).
 /// * `idle()` and `brightness()` say when it is worth reading (`dvPaintIdle`).
+/// * `modulesOff(ids)` switches the modules in a JSON list off and every
+///   other back as it was (`[]` puts them all back): the capture reads where
+///   the app lays out a page with a module off (`dvCaptureModulesOff`).
 ///
 /// A browser a person is using never has it.
 void dvInstallCaptureHook(GoRouter router, {bool? automated}) {
@@ -64,6 +68,16 @@ void dvInstallCaptureHook(GoRouter router, {bool? automated}) {
   // Whether it has nothing left to draw, and the scheme it has been told: the
   // capture reads each picture once both are so.
   hook.setProperty('idle'.toJS, (() => dvPaintIdle().toJS).toJS);
+  // The capture reads the page again with each module on it switched off
+  // (a JSON list of ids; an empty one puts them back), so the
+  // server-rendered page can move what follows a switched-off module's card.
+  hook.setProperty(
+    'modulesOff'.toJS,
+    ((JSString ids) => dvCaptureModulesOff(<String>[
+          for (final Object? id in jsonDecode(ids.toDart) as List<Object?>)
+            if (id is String) id,
+        ]).toJS).toJS,
+  );
   hook.setProperty('brightness'.toJS, (() => dvPaintBrightness().toJS).toJS);
   // The page's link-preview card (DVSeoCardView): what the page asks for,
   // then the card drawn over it at the size the build set, then gone.

@@ -189,14 +189,16 @@ Widget _notesPage(BuildContext context) {
   ]);
 }
 ''');
-    // The admin, asked for. This is a release build, which carries a
-    // dashboard only when the project says so.
+    // The admin: a release build carries Studio only when the project
+    // says so, and `dartvel create` says so (Studio is part of every app).
+    // Adding the key again would be a duplicate key the build refuses.
     final File pubspec = File(p.join(project.path, 'pubspec.yaml'));
     final String declared = pubspec.readAsStringSync();
     expect(declared, contains('\ndartvel:\n'));
+    expect(declared, contains('\n  admin:\n    enabled: true\n'));
     pubspec.writeAsStringSync(declared.replaceFirst(
         '\ndartvel:\n',
-        '\ndartvel:\n  admin:\n    enabled: true\n'
+        '\ndartvel:\n'
         // The first-frame picture was removed: the key still builds, with a
         // warning. SSR-first is on by default (3.47.11); this project opts
         // out, so the splash test below checks that `ssrFirst: false` keeps

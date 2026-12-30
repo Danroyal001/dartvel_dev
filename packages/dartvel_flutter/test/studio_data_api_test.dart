@@ -85,6 +85,8 @@ class _FakeServer {
         'access': given['access'],
         'models': given['models'],
         'createdAt': '2026-12-28T10:00:00.000Z',
+        if (given['expiresInDays'] != null) 'expiresAt': '2027-03-28T10:00:00.000Z',
+        if (given['expiresInDays'] != null) 'expired': false,
       };
       keys.add(key);
       return reply(201, <String, Object?>{
@@ -172,6 +174,44 @@ void main() {
         c.method == 'DELETE' && c.path == 'api/data-api/keys/0123456789abcdef'),
         isTrue);
     expect(find.text('Taken back'), findsOneWidget);
+  });
+
+  testWidgets('a key can be made to expire, and says when; an expired one '
+      'says so', (WidgetTester tester) async {
+    await open(tester, 'api-keys');
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-data-key-name')),
+        matching: find.byType(EditableText),
+      ),
+      'Campaign site',
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-data-key-expiry')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expires in 90 days').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-data-key-create')));
+    await tester.pumpAndSettle();
+    final _Call made = server.calls.lastWhere((_Call c) => c.method == 'POST');
+    expect((made.body! as Map)['expiresInDays'], 90);
+    expect(find.textContaining('Expires'), findsWidgets);
+    expect(find.text('Working'), findsOneWidget);
+
+    // The list read again (here, after another key is made) shows an
+    // expired key as expired.
+    server.keys.first['expired'] = true;
+    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-data-key-done')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-data-key-name')),
+        matching: find.byType(EditableText),
+      ),
+      'Second site',
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-data-key-create')));
+    await tester.pumpAndSettle();
+    expect(find.text('Expired'), findsOneWidget);
   });
 
   testWidgets('an empty name is refused before anything is sent',

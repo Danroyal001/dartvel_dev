@@ -345,6 +345,64 @@ void main() {
       expect(tooMany?.status, 400);
     });
 
+    test('a number field sorts and compares by value, not as text', () async {
+      // books is kept as text, as every designed field is: as text, "12"
+      // sorts before "3" and nothing is above "9".
+      List<Object?> keys(Map<String, Object?> body) => <Object?>[
+            for (final Object? r in body['records']! as List<Object?>)
+              (r! as Map)['key'],
+          ];
+      final Response? sorted =
+          await api().respond(_request('GET', '/api/v1/Author?sort=-books'));
+      expect(sorted?.status, 200);
+      expect(keys(await _json(sorted!)),
+          <Object?>['dan', 'chi', 'bola', 'ada', 'efe']);
+      final Response? above = await api().respond(
+          _request('GET', '/api/v1/Author?filter[books][gt]=7&sort=slug'));
+      expect(above?.status, 200);
+      expect(keys(await _json(above!)), <Object?>['chi', 'dan']);
+      final Response? atMost = await api().respond(
+          _request('GET', '/api/v1/Author?filter[books][lte]=3&sort=slug'));
+      expect(keys(await _json(atMost!)), <Object?>['ada', 'efe']);
+      final Response? notANumber = await api().respond(
+          _request('GET', '/api/v1/Author?filter[books][gt]=lots'));
+      expect(notANumber?.status, 400,
+          reason: 'a word is no number to compare with');
+    });
+
+    test('pages by cursor: each page follows the last, in the order asked',
+        () async {
+      List<Object?> keys(Map<String, Object?> body) => <Object?>[
+            for (final Object? r in body['records']! as List<Object?>)
+              (r! as Map)['key'],
+          ];
+      final Map<String, Object?> first = await _json((await api().respond(
+          _request('GET', '/api/v1/Author?limit=2&sort=-books&cursor=')))!);
+      expect(keys(first), <Object?>['dan', 'chi']);
+      final String? next = (first['meta']! as Map)['nextCursor'] as String?;
+      expect(next, isNotNull);
+      expect((first['links']! as Map)['next'], contains('cursor='),
+          reason: 'a list read by cursor links on by cursor');
+      // A record added before the cursor's place does not shift the next
+      // page, as it would an offset.
+      await DVRecordTable(
+        table: 'authors',
+        key: 'slug',
+        columns: const <String>['slug', 'name', 'payoutAccount', 'books'],
+        database: database,
+      ).write(<String, Object?>{'slug': 'zed', 'name': 'Zed', 'books': '40'});
+      final Map<String, Object?> second = await _json((await api().respond(
+          _request('GET', '/api/v1/Author?limit=2&sort=-books&cursor=${Uri.encodeQueryComponent(next!)}')))!);
+      expect(keys(second), <Object?>['bola', 'ada']);
+      final Map<String, Object?> third = await _json((await api().respond(
+          _request('GET', '/api/v1/Author?limit=2&sort=-books&cursor=${Uri.encodeQueryComponent((second['meta']! as Map)['nextCursor']! as String)}')))!);
+      expect(keys(third), <Object?>['efe']);
+      expect((third['meta']! as Map)['nextCursor'], isNull);
+      final Response? forged = await api().respond(
+          _request('GET', '/api/v1/Author?limit=2&cursor=not-a-cursor'));
+      expect(forged?.status, 400);
+    });
+
     test('a model not marked public is not there for a caller with no key',
         () async {
       await admin('PUT', 'data-api/models/Author',
@@ -435,6 +493,38 @@ void main() {
           await _json(await admin('GET', 'data-api'));
       expect(jsonEncode(listed), isNot(contains(secret)));
       expect((listed['keys']! as List).single, containsPair('name', 'Partner site'));
+    });
+
+    test('a key made to expire works until then, and not after', () async {
+      final Response made = await admin('POST', 'data-api/keys',
+          json: <String, Object?>{
+            'name': 'Campaign site',
+            'access': 'read',
+            'expiresInDays': 30,
+          });
+      final Map<String, Object?> body = await _json(made);
+      final String secret = '${body['secret']}';
+      final DateTime? expires =
+          DateTime.tryParse('${(body['key']! as Map)['expiresAt']}');
+      expect(expires, isNotNull);
+      expect(expires!.difference(DateTime.now().toUtc()).inDays, inInclusiveRange(29, 30));
+      expect(
+          (await api().respond(_request('GET', '/api/v1/Author', key: secret)))
+              ?.status,
+          200);
+      await database.execute('UPDATE dv_api_keys SET expires_at = ?',
+          <Object?>[DateTime.now().toUtc().subtract(const Duration(minutes: 1)).toIso8601String()]);
+      expect(
+          (await api().respond(_request('GET', '/api/v1/Author', key: secret)))
+              ?.status,
+          401);
+      team = true;
+      final Map<String, Object?> listed = await _json(await admin('GET', 'data-api'));
+      expect((listed['keys']! as List).single, containsPair('expired', true));
+      final Response? tooLong = await studio.respond(_request(
+          'POST', '/__studio/api/data-api/keys',
+          json: <String, Object?>{'name': 'x', 'expiresInDays': 0}, csrf: true));
+      expect(tooLong?.status, 400);
     });
 
     test('write only with a write key, on a model that takes writes', () async {

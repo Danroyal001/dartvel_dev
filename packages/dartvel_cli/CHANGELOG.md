@@ -1,5 +1,7 @@
-## 3.50.14 — 2026-12-29
+## 3.50.14 — 2026-12-30
 
+- A web-server build carries the capture answers the server may read again (`captureAnswers`: GET with a JSON body only); the capture writes `.pageRow` rows as `<div data-dv-row>`. See the root CHANGELOG.md.
+- Capture answers: `capture/answers.json` answers the capture's API calls (`DVCaptureAnswers`), and what pages draw from them is marked as data. See the root CHANGELOG.md.
 - **New: `dartvel admin setup-code`** prints a fresh one-time code to claim Studio at `<mount>/setup` while it has no owner; the generated backend prints one on a start with no owner. See the root CHANGELOG.
 - `dvBuildImageVariants`: every web-server build resizes Studio Media uploads; `@DVModel.sortOrder()` is carried to Studio. See the root CHANGELOG.md.
 

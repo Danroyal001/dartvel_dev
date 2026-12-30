@@ -54,11 +54,24 @@ it was not mailed.
   `contactSend` and the `ContactMessage` data model hold a message to the
   same rules, so a record written from Studio is checked too.
 - **Rate limit.** Five messages an hour from one address.
-- **Spam protection is the framework's.** The signed form proof (a stamp of
-  when the form was drawn, a hidden field, and the captcha you configure) is
-  in review as #589; once it is in, `contactSend` requires it and this
-  module adds nothing of its own. Until then the rate limit is the only
-  brake on a script posting straight to the API.
+- **Spam protection is the framework's.** `contactSend` requires the signed
+  form proof of every caller (a stamp of when the form was drawn, a hidden
+  field, and the captcha you configure in `dartvel.forms`), so a script
+  posting straight to the API is refused. The module adds nothing of its own.
+
+## Without JavaScript
+
+The page the server sends is a real form posting to `contactSend`, so a
+message can be sent before the app loads or with scripting off. The same
+checks run: the rules, the rate limit and the form proof, which the server
+writes into the form it draws. A refused send shows the form again with
+what was typed and each problem next to its field; an accepted one goes on
+to the thank-you page at `/contact/sent` (under wherever the module is
+mounted). A message sent with the app lands on that page too, so both
+ways of sending end at the same address. The page is the one the build
+captured, in the app's look, with its fields made the form; the app takes
+over in place. With scripting off the fields and the button keep the
+app's fill, border, corners and colours, light and dark.
 
 ## Settings
 
@@ -71,6 +84,5 @@ it was not mailed.
 
 ## Not yet
 
-- Spam protection waits on #589 (see above).
 - No form designer: the fields are name, email, subject and message.
 - Studio's Data screen is the inbox; there is no unread count on the menu yet.

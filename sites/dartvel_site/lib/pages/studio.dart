@@ -48,8 +48,7 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
       Body(
         'Frontend and backend functions built from steps are free too. '
         'Studio Pro adds Figma import, revision history and team approval. '
-        'Studio Pro is built and is part of Dartvel Cloud plans, but Cloud '
-        'does not deliver it yet.',
+        'Studio Pro is built and comes with Dartvel Cloud plans, but Cloud does not offer it yet.',
       ),
       StudioShot(
         'assets/studio_shots/page-builder.png',
@@ -237,7 +236,7 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
         'Flutter takes over in place. Typing, button presses and links made '
         'before Flutter loads carry over. A browser check on 2 October 2026 '
         'covered sign-in, deep links, back and forward, Ctrl+F and Tab. '
-        'Every dialog, setup step and editor flow is not checked yet.',
+        'Dialogs, setup steps and editor flows are not checked yet.',
       ),
     ],
   ),
@@ -265,7 +264,8 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
             'Data',
             'Design data models, and browse and edit each model\'s records: '
                 'a page at a time, sorted by any column, searched and '
-                'filtered on the server, numbered pages, columns to hide, '
+                'filtered in the database (is, is not, less, more, contains, '
+                'one of), saved views, numbered pages, columns to hide, '
                 'several deleted, published or downloaded at once. The list '
                 'is in the address, so a filtered list is a link. Sensitive '
                 'fields can be set there but never read back.',
@@ -336,6 +336,13 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
                 'project.',
             section: 'Dartvel Studio',
           ),
+          SiteCard(
+            'Forms',
+            'Spam protection on every form, changed without a rebuild: the '
+                'least time a person takes, and Turnstile, hCaptcha or '
+                'reCAPTCHA by its site key, the secret left in your server.',
+            section: 'Dartvel Studio',
+          ),
         ],
         columns: 3,
         spacing: 16,
@@ -391,8 +398,8 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
         'or no, and a run refuses the wrong type before any step runs.',
       ),
       Body(
-        'Both builders are free: a page builder whose buttons can do '
-        'nothing is not a page builder. Deploy saves the function, and '
+        'Both builders are free, so the buttons on a page you build can '
+        'do real work. Deploy saves the function, and '
         'Export writes ordinary Dart, so you can drop the builder.',
       ),
       StudioShot(
@@ -468,8 +475,7 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
         onDark: true,
       ),
       Bullets(onDark: true, <String>[
-        'Studio Pro is built and is part of Dartvel Cloud plans, but Cloud '
-            'does not deliver it yet.',
+        'Studio Pro is built and comes with Dartvel Cloud plans, but Cloud does not offer it yet.',
         'There is nothing separate to buy, and it is not in your web-server '
             'binary.',
         'Each Pro feature adds a section to Studio, so the free Studio '
@@ -519,7 +525,7 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
     tint: true,
     children: <Widget>[
       Eyebrow('THE SCREENS'),
-      Heading('Studio\'s screens, photographed from a Studio that was run.'),
+      Heading('Pictures of each Studio screen, taken from a running Studio.'),
       Body(
         'Studio has $kStudioScreenCount screens, each at its own address. '
         'The pictures below were taken on $kStudioShotsDate by `dartvel '

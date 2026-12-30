@@ -1,7 +1,7 @@
 {
   "name": "dartvel_dev",
   "version": "3.50.14",
-  "description": "Dartvel — a batteries-included, AI-native full-stack application platform built around Flutter. This is the npm launcher for the CLI published on pub.dev as dartvel_dev.",
+  "description": "Dartvel: an AI-native, full-stack app platform for Flutter. This is the npm launcher for the CLI published on pub.dev as dartvel_dev.",
   "main": "./index.js",
   "bin": {
     "dartvel": "bin/dartvel.js",

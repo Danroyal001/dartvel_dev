@@ -616,13 +616,17 @@ The table is the contract. Each row says which entries a target has, what
   route's laid-out capture (link addresses included) is served as that
   capture under the data's head. A data document with no capture of its own (a
   parameterised route's, written from the data) is wrapped in `.dvt` and
-  laid out by the theme the web-server build writes into the shell
+  laid out by the theme the web-server build writes into the shell, and so
+  is every Studio screen, which has no document or look of its own
+  (`dvInSsrFirstTheme`, the one call both use)
   (`<style id="dv-ssr-theme">`, `dvSsrFirstTheme`): from every captured
   route, the usual font, size, weight, letter spacing and colours (light
   and dark) of each heading level, paragraph, list item and link, the
   column's left edge and right gutter and the first block's top at each
   captured width (linear between widths), and the median space after each
-  kind of block, gated like the layout (screen, scripting, before
+  kind of block; the paragraph's type and colour are the whole document's
+  body text, and fields, buttons, tables, definition lists and navigation
+  take it with borders in the text colour, gated like the layout (screen, scripting, before
   `data-dv-app`). A `role="button"` pressed before the handover is marked
   `aria-busy` and pressed again on the app's semantics button of the same
   name once `data-dv-app` is set. The document keeps taking presses during
@@ -2659,22 +2663,63 @@ Data, Site map and Team also answer the readable `/data`, `/sitemap` and
 `<mount>/data/<model>/<record>`; selecting, saving and closing its form updates
 the address. A missing model or record must not silently open another object.
 
+A record is called by its title wherever Studio picks one. Each model's Studio
+spec carries `titleField`: its `@DVModel.pageTitle()`, or else the field its
+page takes its title from (one named `title` or `name`, then the first text
+field), never the key; a model designed in Studio, which has none, uses its
+first text field that is neither the key, sensitive, nor a reference to another
+record (a photo is not called by its album's id). A relation's control in
+the record form (`GalleryPhoto.album`, `Order.userSlug`) shows the related
+record's title, and choosing one opens a list of the related model's records
+by title with the key as the secondary line, searched by either. The records
+table shows a reference the same way, by the related record's title (a key
+with no record behind it shows the key). It is generic: no model is named in
+Studio's code.
+
+A data model's Studio spec carries `status` for a model with a `@DVModel.statusField(waiting:,
+actions:)`: the field that says where a record is in a review, the value it
+holds while it waits, and the one-click actions, each a label and the value
+it sets, read from literals by the generator and refused otherwise. The Data
+screen counts the waiting records beside the model ("2 waiting"), offers a
+Waiting filter with the count beside the search, and puts each action on
+every row the action would change as one click ("Approve", "Reject"; named
+"Approve <title>" for a screen reader), and on ticked records as a bulk
+action. Every row of the records table is one control named "Open <title>"
+(a Tab stop that Enter and Space open), and its box "Choose <title>".
+
 A data model's records are a list a person works through, and the server does
 the work. `GET <mount>/api/models/<Model>/records` takes `q` (searched in every
-field that may be seen), `filter=field:value` (repeatable, all apply), `sort`
-and `order` (`asc`/`desc`), `offset` and `limit` (at most 500), and answers
-`total` beside the page; with none of them it answers every record, as before.
-A sensitive field is never searched, sorted or filtered by.
+field that may be seen), `filter=field:value` (is) or `filter=field.op:value`
+with `ne` (is not, a record with no value included), `lt`, `gt`, `contains`
+or `in` (comma separated) -- repeatable, all apply --, `sort` and `order`
+(`asc`/`desc`), `offset` and `limit` (at most 500), and answers `total` beside
+the page; with none of them it answers every record, as before. It is one
+query and one count asked of the database through the record layer, never the
+whole table read into the server. A number field compares and sorts by its
+value (`numeric` on `DVSort` and `DVFilter.compare`, a cast in SQL), a
+yes-or-no field takes only is and is not, and an empty value sorts last either
+way. A sensitive field is never searched, sorted or filtered by.
 `POST <mount>/api/models/<Model>/records/delete` with `records: [{key,
 version}]` deletes several, each checked as a single delete is, and reports
 each one it could not delete. The Data screen shows 50 records a page with
 where they are in the whole (`1–50 of 120`) and the way to the next; each
 column header sorts and says which way to a screen reader; the search is asked
-of the server; a filter takes a field and one of its values; a box on each row
+of the server; a filter takes a field, how it compares (the operators its type
+allows) and a value, each applied filter reads as words with its own Remove
+button, and Saved views keep the list's address under a name for the signed-in
+account (in the same preferences record as the hidden columns); a box on each row
 and one in the header choose records, and Delete asks before deleting them all
 at once. The list is in the address -- `<mount>/data/<Model>?sort=name&
 order=desc&filter=tier:paid&q=ada&page=2` -- so a filtered list is a link, a
 reload lands on it, and Back undoes a sort.
+
+The page the server renders for `<mount>/models/<Model>` carries the page of
+records that address names (`q`, `filter`, `sort`, `order`, `page`), read
+through the same list the API answers: a table captioned "<Model> records"
+with a link from each key to the record's own address, "1–50 of 120", and a
+link to every page. `<mount>/models/<Model>/<key>` carries that record's
+values as well. A sensitive value never reaches the page; the app takes over
+on the same page.
 
 The records list is one shared table, `DVDataTable`, in `dartvel_flutter`'s
 admin library, so any Studio screen that lists records draws the same one. Beside
@@ -4030,6 +4075,48 @@ proof of a browser; a backend function a public form submits to declares
 `@DVBackendFunction(formProof: DVFormCheck.required)` and then refuses any
 caller without it, so a script cannot skip the form; `DVFormCheck.off` leaves
 an API call unchecked, and the default checks proof that is present.
+Studio's own sign-in (`<mount>/api/auth/sign-in`) is checked as the
+application's is: a filled honeypot or a forged stamp is refused before a
+password is tried, with no minimum time.
+
+Studio's **Forms** screen (`<mount>/forms`) changes `dartvel.forms` without a
+rebuild: protection on or off, `minimumSeconds`, and the challenge by
+provider, site key and the name of the environment variable holding its
+secret. `GET`/`PUT`/`DELETE <mount>/api/forms` keep it as one record of
+Studio's settings (`dartvel_studio_settings`, key `forms`) in the shape of
+`dartvel.forms`, read by the same reader (so `DV-FORMS-001`/`-002` refuse the
+same things); it is put in place at once, refused when the server's
+environment lacks the named secret, and put back in place when a server
+starts. Deleting it puts the project's settings back. Not built: a captcha on
+a native build -- the providers' widgets run only in a web page and Dartvel
+bundles no WebView, so a native form draws none and a server that requires a
+challenge refuses it.
+
+A form works before the app has loaded and with scripting off. A page's data
+names it (`DVDocumentBlock.form(DVDocumentForm(...))`: the backend function it
+posts to, its fields as that function's parameters, its button and the page
+an accepted send goes on to), and the server writes a real `<form method="post">`
+drawn per request with a fresh stamp and the honeypot in its own fields, and
+after a refused post with what was typed and each problem next to its field
+(from the request's session). The generated route takes that post through the
+same checks as a JSON call -- the function's rules, its rate limit, the form
+proof read from the fields -- stands in for the CSRF header with the browser's
+word that the post came from this site (`Sec-Fetch-Site`, else `Origin`), and
+answers with a 303 (`DVFormPosts`): on to the next page when accepted, back to
+the form when refused. A function whose result says how the send went
+implements `DVFormAnswer`. Both pages go through the one render path. With
+SSR-first, a form the captured page already draws -- each field found by its
+label, the button by its words -- is not drawn again: the capture is served,
+its fields named after the function's parameters and joined to a form element
+carrying the request's parts, its button a real submit button in the same
+place, so the first frame is the app's and the app takes over in place. Only
+a form the capture does not draw is written into the data's own document.
+With scripting off the form is in the reading column, and its fields and
+buttons are never the browser's own grey boxes: the shell's SSR-first theme
+gives them the fill, border, corners and words the app paints for a field and
+a button on the pages the build captured, light and dark (`@media
+(scripting:none)`), and a site with no capture gives them the column's own
+colours.
 
 Credential stuffing is defended in Authentication, where the credentials are:
 
@@ -10137,7 +10224,7 @@ DVText('Submit')
     .semanticLabel('Submit order')
     .semanticHint('Sends the order for processing')
     .semanticButton()
-    .minimumTapTarget();
+    .minimumTapTarget(); // grows the box; what it holds stays in the middle
 
 // What the reader chose in the accessibility panel, typed:
 final bool largeText = DV.Accessibility.controls.settings.textSize != .standard;
@@ -13138,9 +13225,10 @@ class const _Article({required final String id, required final String title});
   nobody approves a version they edited: `reviewOwn` is granted only by a
   policy, so a review is always somebody else's.
 - **Studio's Data screen** lists the workflow's records, drafts included,
-  with each one's state, and the record editor shows the state, the actions
-  Save draft, Submit for review, Approve, Schedule (a date and time),
-  Publish and Withdraw, each enabled or refused with the workflow's own
+  with each one's state (the first column, so a phone shows it), and the
+  record editor shows the state, the actions Save draft, Preview, Submit
+  for review, Request changes, Approve, Schedule, Cancel schedule, Publish
+  and Withdraw, each enabled or refused with the workflow's own
   reason, and the version history with who moved each version and when.
   Every record keeps its own URL (`/__studio/models/<Model>/<key>`).
 - A scheduled publish runs from the server: the generated backend sweeps the
@@ -13151,9 +13239,67 @@ class const _Article({required final String id, required final String title});
 - `local: true` with `workflow: true` stops the build: a device-only model
   never reaches the server that publishes.
 
-Not built yet: preview links for a model record's draft, a diff between two
-versions in Studio, and "request changes" and "cancel schedule" buttons in the
-record editor (the workflow has both; Studio offers Withdraw instead).
+- **Reviewing a record.** The record editor shows what the open version
+  changes from the published record, field by field, before and after
+  (every value for a record never published), each read by a screen reader
+  as one sentence. **Request changes** sends a version under review back to
+  draft with a note the author reads above the record (a note is required;
+  the reviewer is somebody who did not edit it). **Submit for review** asks
+  one member of the Studio team, picked from a list (the team less the
+  author), who is notified through `DV.Notifications` after the transition
+  commits; without a pick it goes to the whole team as before.
+  **Schedule** is a date picker and a time picker, keyboard-usable, in the
+  person's time zone, shown beside it; **Cancel schedule** returns a
+  scheduled version to approved and nothing runs at the old slot.
+- **Preview.** A draft is previewed on the record's own public page: the
+  model's generated record page, or the page that declares
+  `@DVPage(record: Article)` (its route is the page file's; each `:param`
+  must be a field of the model or the build stops). Preview issues a signed
+  link that expires in an hour (`DVContentWorkflow.previewToken`, with a key
+  from `DARTVEL_PREVIEW_KEY` or made once and kept in the application's
+  database as `dartvel_preview_keys`), and the web server serves a request
+  carrying it -- in the query, then in the HttpOnly cookie its first answer
+  sets, so the app's own calls after the page loads carry it too -- with that
+  one record read as the draft holds it wherever it is read (by key, in a
+  list, in a count). Nothing is written; every answer is `Cache-Control:
+  private, no-store` and `X-Robots-Tag: noindex`, the page data and rendered
+  page caches step aside, and a link that fails verification or has expired
+  serves the published record.
+- **A draft is held to the model's own fields and rules.** Every field that
+  is neither nullable nor given a default (the blog's `publishAt`, say) has to
+  be there, and what `@DVModel.validate(...)` declares (the blog's slug rule)
+  has to hold, when a draft is saved or edited and again at submit, approve,
+  schedule and publish. A refused draft is not kept: Studio answers
+  `400 bad_values` with every problem at once and each refused field under
+  `fields`. Each message names the field by the label the form shows
+  (`Publish at cannot be empty.`), never by its name in code
+  (`dvStudioFieldLabel`). A record that could never be read back as its model never becomes
+  a version, and a version stored before a field was required cannot move on
+  until it is filled in. The generator tells Studio which fields have a
+  default (`hasDefault` in the model's spec); every other non-nullable field
+  is one the model cannot do without, as for a model designed in Studio.
+- **A scheduled publish checks too.** The content workflow asks
+  `publishable` before every publish, by a person or at a slot; a version
+  that fails it is not put live, goes back to approved with the reason as its
+  note, and is reported (`DVContentScheduleOutcome.incomplete`).
+- **A record its model cannot read is not a failed page.** A stored record
+  lacking a field the model cannot do without throws
+  `DVIncompleteRecordError` when built; a query, `find` and `all` pass it
+  over, so its page answers 404 as for a missing record and every other
+  record still shows. A query leaves it out in the database (the generated
+  query source names the fields, `DVQuerySource.required`), so `count`,
+  `sum`, `exists` and every kind of page count what is shown: a list of ten
+  per page shows ten and offers no page after the last. `find` by key logs
+  it once.
+- **Application code is refused too.** A workflow model's generated `save()`
+  and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
+  same words Studio's refusal uses, so a backend function that tries one
+  answers its caller with them. The workflow's own publish writes the record
+  by another path.
+
+Not built yet: a diff between two arbitrary versions (the diff is always
+against the published record), and a preview of a version that is not open.
+
 
 
 ## What bundles already had, and what this adds
@@ -13260,7 +13406,12 @@ dartvel:
 ```
 
 - A development build serves it with no configuration. A release or profile
-  build serves it only with `enabled: true`.
+  build serves it only with `enabled: true`. That default is deliberate: an
+  application deployed by someone who never read this section must not
+  gain an admin endpoint. Studio is still part of every app Dartvel
+  creates: the `dartvel create` scaffold (both templates) writes
+  `admin: enabled: true`, so a new project's release build serves Studio
+  as guarded routes, and `enabled: false` takes it out of every build.
 - When the mount is enabled, the client stops compiling the pages in
   `lib/pages/_dartvel_admin`, so the editor is not shipped to every user.
 - On a release mount the caller must be signed in **and** allowed the
@@ -13396,9 +13547,13 @@ Whatever the address, and with outside access on or off:
 - a list takes `limit` (1 to 100, 20 by default) and `offset`,
   `filter[field]=value` for an exact match and `filter[field][op]=value` with
   `ne`, `contains`, `startsWith`, `in`, and `lt`/`lte`/`gt`/`gte` on text,
-  dates and choices, and `sort=field,-other`; then it answers a page,
-  `{records, meta: {total, limit, offset}, links: {next, prev}}`. At the
-  alias a list is always a page;
+  dates, choices and numbers (a number field by its value), and
+  `sort=field,-other`; then it answers a page,
+  `{records, meta: {total, limit, offset, nextCursor}, links: {next, prev}}`.
+  `cursor` (empty for the first page, then `meta.nextCursor`) pages by the
+  last record's place in the order instead of an offset, so a record added
+  before it does not shift the next page; a cursor that is not one is a 400.
+  At the alias a list is always a page;
 - `openapi.json` is an OpenAPI 3.1 document of the models the caller may
   read, and the address itself lists them.
 
@@ -13410,10 +13565,13 @@ unknown one all answer as a path nobody serves. A sensitive field is never
 sent, filtered on or sorted by. A session's write needs the CSRF header; a
 key's does not.
 
-Not built: comparing or sorting by number fields (they are stored as text,
-so only exact matches are offered and the rest is refused), cursor paging,
-per-record policies (a policy is asked per model), key expiry chosen in
-Studio, and the keys' use counts.
+A key made on the API screen can expire: `expiresInDays` (1 to 3650) on
+`POST <mount>/api/data-api/keys`, offered as 30 days, 90 days or a year; the
+list shows `expiresAt` and `expired`, and an expired key is refused as any
+unknown key is (401).
+
+Not built: per-record policies (a policy is asked per model) and the keys'
+use counts.
 - `<mount>/api/grants`: who holds a Studio grant.
 - `<mount>/graph.json`: the project graph captured at build time, for the
   Site map, Backend and Tasks sections.
@@ -15716,8 +15874,8 @@ before any native writers run.
 `dartvel create --template site` (default `app`) starts a website instead of one
 page. It adds and mounts every first-party content module the catalogue has
 (blog, gallery, contact, comments), each at its own mount and switchable in
-Studio. It also turns Studio on in the release build (`dartvel.admin.enabled:
-true`) and writes two files. `lib/pages/index.dart` is a home page that lists
+Studio. Like the default template, it turns Studio on in the release build
+(`dartvel.admin.enabled: true`), and it writes two files. `lib/pages/index.dart` is a home page that lists
 what the modules put in `DVModuleSlots.navigation`. `lib/pages/_layout.dart`
 is a header with the site name, those links and the account links, plus a
 footer. Both are in the app theme, light and dark, with no layout of their own
@@ -15729,9 +15887,13 @@ semantics identifier `dartvel:module|<id>`, and in the SSR-first layout every
 painted piece inside it). `dvRenderRoutePage`, the one render path, leaves out
 what a switched-off module marked (`dvWithoutSwitchedOffModules`), on the
 web-server and in `dartvel dev --release`; a module the process never
-registered (the static `web` build) is not taken for off. What the app draws
-around the gap is not captured again: in the SSR-first layout the links after
-a removed one keep their captured place until the app takes the page over. Run again, it changes nothing. From a source checkout the modules
+registered (the static `web` build) is not taken for off. The capture also reads each page again with each module that contributed to
+it switched off, one at a time (`__dartvelCapture.modulesOff`, the layout
+capture's `off`), and the SSR-first layout moves each piece to where the app
+draws it then, gated on `html[data-dv-off~=<id>]`, which `dvRenderRoutePage`
+writes for every registered module that is off. With two off, their moves add
+up (exact for a column, or a row of same-size cards). So switching a module off
+leaves no gap and no jump at the handover. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
 
 `dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`
@@ -17952,6 +18114,8 @@ Explicit overrides:
 @DVModel.mainContent()   final String body;
 @DVModel.pageOrder(3)    final String author;
 @DVModel.hideFromPage()  final String internalReference;
+@DVModel.statusField(waiting: 'pending', actions: {'Approve': 'approved'})
+                         final String status;
 @DVModel.model3dField()  final DVFile? asset;
 ```
 
@@ -18748,8 +18912,15 @@ other route keeps the model pages and the captured text. The file is compiled
 into the server, so it may not import Flutter (`DV-PAGE-010`). `DVPageData.document`
 carries the page as typed headings, paragraphs and links (`DVDocumentBlock`);
 the framework escapes every value, writes a link only for a relative, http,
-https or mailto address, and keeps the document in the page cache. A resolver
-is not authentication: a private page still needs its guard, its policy or a
+https or mailto address, and keeps the document in the page cache. A
+paragraph, heading or link may carry `anchor:`, its own id on the page
+(`DVDocumentBlock.paragraph('Ada · 3 May', anchor: 'comment-42')` is
+`<p id="comment-42">`); only a letter followed by letters, digits, `-`, `_`,
+`:` and `.` is written (`dvIsPageAnchor`). In the app the same id is
+`DVModifier.anchor('comment-42')` on the box: the page shell follows
+`#comment-42` to it as to a heading's id, marks it as a find match, and keeps
+looking for ten seconds after the first frames, so a box whose content is
+fetched after takeover is still reached. A resolver is not authentication: a private page still needs its guard, its policy or a
 boundary in front of the server.
 
 A mounted module writes the same file against its own addresses (`/`,
@@ -18794,6 +18965,72 @@ The static `dartvel build web` output keeps the build's text, as it must; slots
 are filled only where a page is rendered on request. With `pageDataMode: cache`
 the filled text is as old as the page cache allows (`cacheTtlSeconds`, 60 by
 default).
+
+Capture answers. The build's capture runs the app with no backend: every call
+is answered with nothing (marked `x-dartvel-capture-unanswered`), so a page that
+draws from its data is captured in its loading or empty state and its SSR-first
+layout has none of the rows the app's first frame has. A project may give the
+capture sample answers in `capture/answers.json`: an object of
+`"METHOD /path[?query]": {"status": 200, "body": <json>}` or `{"file": "<name>"}`
+(read from `capture/`). A key with a query answers only that query; one without
+answers the path with any query. The page is captured with its rows. Every
+string the answers say (and each line of one), and every number (as its digits,
+and a whole number of 100 or more also as its hundredth, for amounts in kobo or
+cents) except lone lower-case tokens (ids, settings), is sample data:
+`dvMarkCaptureData` marks each run the capture drew from one with
+`data-dv-data`, painted decor words included. The one render function
+(`dvRenderRoutePage`) serves a marked run only when one heading, paragraph, link,
+text line, slot or the title of the request's `DVPageData` says all its words
+(`dvKeepConfirmedData`); every other one is left out with its contents, and a
+block left empty goes with it. A route with no page data, and the static `web`
+build, serve none of it. A data page whose document says everything the sample
+drew is served as the captured page (above); one that differs gets its document
+in the app's look. Share cards and the search index are made from the capture,
+so the sample should be the site's real default content.
+
+Each visitor's own values. A web-server build writes the capture answers that
+are a `GET` with a JSON body (status 200, no `file`) into its manifest as
+`captureAnswers`. For a route whose captured page has marked runs, the server
+reads every one of those endpoints again through the application's own
+handler, in process, as the request's visitor: the request's headers are
+carried (host, cookies, authorization, forwarded and language headers; not its
+accept, caching or range headers), so the answer is scoped to that visitor's
+tenant and session, never to an administrator or to the build. No other method
+is ever made. An answer is kept, per endpoint, host, cookie and authorization,
+as long as its `Cache-Control` says (`s-maxage`, else `max-age`; `no-store` and
+`no-cache` are never kept). The reads for one page are time-boxed together
+(`dvCaptureAnswersTimeBox`, 1.5 s). `dvAlignCaptureData(html, sample, request)`
+(`DVRoutePage.saying`) then lines each marked value up with the field of the
+sample it came from (a string, a line of a text, a number as its digits, its
+hundredth or its grouped form, a phone with or without its trunk 0) and says the
+request's value of the same field, in text, `aria-label`, `title`, `alt`, safe
+`href`/`src` addresses and painted words. A list is laid out one row per item:
+blocks drawn from the same item are a row when every item draws the same kinds,
+contiguous and in order; rows are added (copies of the last, placed at its
+pitch) or removed, with what follows and the enclosing boxes moved and the page
+height changed. A value no field of the request says the same way (a field the request
+lacks; a sentence the app works out from a whole list, such as "every room has
+air conditioning") keeps its mark, so the one render path leaves its run out
+as it always did, and the rest of the page is the request's. A value the
+request leaves empty is treated the same way. A picture whose address carries
+one of the sample's id-like texts (a room photo's `?id=`) is marked
+`data-dv-data-src` at build time and is never served as captured: it shows the
+request's picture read from the same field, or nothing. When an endpoint
+fails, times out or does not answer JSON, or a list cannot be laid out (the
+page shows only part of it), the page is served exactly as it would be
+without alignment: every sample value left out. Explicit rows win: `.pageRow(name)`
+on a row widget or `.pageRows(name)` on its list marks each row
+(`dartvel:row|name`, captured as `<div data-dv-row>`), and a resolver's
+`DVPageData.rows({name: [{slot: text, '@src': url}]})` lays that list out
+with the given rows (`dvFitPageRows`); a module slot's `DVModuleCard` and
+`DVModuleRecordSection` are rows of the slot with nothing written. A row's
+`@src` must pass `dvSafeImageSource` or the picture is dropped.
+
+A link or button that paints more words than its name (a card named by its
+title and price that also paints a summary) carries the painted words nothing
+else took as its own `aria-hidden` text (`dvo`), as one whose name differs
+from what it paints does, so Ctrl+F and selection find everything on screen
+while a screen reader hears the name once.
 
 The same binary also answers `/_dartvel/image` (Media Pipeline) and the admin
 mount (Admin, Devtools, and Scaffolding). Rendering Flutter widgets to HTML on

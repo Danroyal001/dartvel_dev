@@ -41,8 +41,12 @@ import 'studio_document.dart';
 import 'studio_media.dart' show DVStudioMediaLibrary, dvStudioMediaPublicPath;
 import 'studio_modules.dart' show dvStudioModulesState;
 import 'studio_platforms.dart' show dvStudioPendingPlatforms;
+import '../edge/form_protection.dart' show DVFormProtection;
+import '../observability/logging.dart' show DVLogLevel;
+import '../observability/observability.dart' show DVObservability;
+import 'studio_forms.dart' show dvStudioApplyFormsSetting;
 import 'studio_redirects.dart';
-import '../web/page_data.dart' show dvConfiguredRedirects;
+import '../web/page_data.dart' show dvConfiguredRedirects, dvInSsrFirstTheme;
 import '../modules/modules.dart' show dvModuleRegistry;
 
 /// One of the application's own auth endpoints, as the mount answers it.
@@ -228,6 +232,7 @@ class DVAdminServer {
     this.title = 'Studio',
     Map<String, Uint8List> studioParts = const <String, Uint8List>{},
     DateTime Function()? clock,
+    Map<String, String>? environment,
     DVStudioClaim? claim,
   }) : _authenticated = authenticated ?? devGrant?.check ?? dvAdminAuthorized,
        _database = database,
@@ -248,6 +253,7 @@ class DVAdminServer {
          apiBasePath: apiBasePath,
          compiledRedirects: () => dvCompiledRedirectsIn(webRoot),
          clock: clock,
+         environment: environment,
        ) {
     // The application's sign-ins and sign-outs go into the Activity log of
     // the database Studio reads, once per process however many mounts there
@@ -356,7 +362,9 @@ class DVAdminServer {
         // by the heading in the document and by the address it is at.
         title: title,
         robots: dvStudioRobots,
-        html: document?.html,
+        // In the app's look before Flutter takes over, as a data page with
+        // no capture is: Studio has no document or theme of its own.
+        html: document == null ? null : dvInSsrFirstTheme(html, document.html, layout: 'window'),
         text: document?.text ?? const <String>[],
       ),
     );
@@ -400,6 +408,15 @@ class DVAdminServer {
   ) async {
     final String api = '${mount.path}/api/';
     if (request.method == 'POST') {
+      // Checked as the application's own sign-in is: a filled honeypot or a
+      // forged stamp is refused before a password is tried. No minimum time
+      // and no proof required, because a password manager is fast and a
+      // script signing in on purpose sends none.
+      if (path == '${api}auth/sign-in') {
+        final Response? spam = await DVFormProtection.guard(request,
+            required: false, timing: false, action: 'sign-in');
+        if (spam != null) return spam;
+      }
       final Response? auth = await _authPost(
         request,
         path,
@@ -649,7 +666,24 @@ class DVAdminServer {
   /// may not see: the application then answers it exactly as it answers any
   /// path it does not serve, which is the only way to be sure the two cannot
   /// be told apart.
+  /// The forms' settings saved in Studio, put in place of the project's
+  /// once, on the first request this mount answers: a server that starts
+  /// again keeps what was saved.
+  Future<void>? _formsApplied;
+
   Future<Response?> respond(Request request) async {
+    final DVDatabaseAdapter? database = _database;
+    if (database != null) {
+      await (_formsApplied ??= dvStudioApplyFormsSetting(database,
+              environment: api.environment)
+          .then((String? problem) {
+        if (problem != null) {
+          DVObservability.log(
+              'The forms settings saved in Studio were not put in place: $problem',
+              level: DVLogLevel.warn);
+        }
+      }).catchError((Object _) {}));
+    }
     final String path = request.url.path.isEmpty ? '/' : request.url.path;
     final bool readable = request.method == 'GET' || request.method == 'HEAD';
     // A file uploaded through Studio's Media library, for every visitor: a
@@ -827,6 +861,17 @@ class DVAdminServer {
           mediaKey: target.screen.id == 'media' && target.object.isNotEmpty
               ? target.objectName
               : null,
+          // A data model's first page of records, as the address lists them,
+          // and the record the address opens.
+          records: target.screen.id == 'models' && target.object.isNotEmpty
+              ? await api.recordsForDocument(
+                  target.object.first,
+                  request.url.queryParametersAll,
+                  key: target.object.length > 1
+                      ? target.object.sublist(1).join('/')
+                      : null,
+                )
+              : null,
         ),
         models: models,
       );
@@ -845,6 +890,7 @@ class DVAdminServer {
     DVStudioTarget? translations,
     bool media = false,
     String? mediaKey,
+    Map<String, Object?>? records,
   }) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
     // The platform settings as the Platforms screen shows them: a change
@@ -906,6 +952,7 @@ class DVAdminServer {
       media: media && database != null
           ? await api.mediaForDocument(key: mediaKey)
           : null,
+      records: records,
     );
   }
 

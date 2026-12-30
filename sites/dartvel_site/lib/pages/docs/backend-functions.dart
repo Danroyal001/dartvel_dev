@@ -325,7 +325,7 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
           id: 'offline',
           title: 'Keep a call working with no network',
           children: <Widget>[
-            DocsText('Some writes are function calls, not rows: an order is '
+            DocsText('Some writes are function calls instead of rows: an order is '
                 'priced, checked and numbered on the server in one go. Mark '
                 'the function `offline: true` and the call keeps working when '
                 'the server cannot be reached.'),
