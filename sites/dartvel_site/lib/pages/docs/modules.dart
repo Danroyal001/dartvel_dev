@@ -767,7 +767,9 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               '`DV.Modules.watch` (a link to its route, a card, a record '
               'section) is marked when the build captures the page, and the '
               'server leaves it out while the module is off, so readers '
-              'without scripts and crawlers never see a dead link.',
+              'without scripts and crawlers never see a dead link. The cards '
+              'after it are already where the app draws them, so nothing '
+              'moves when the app takes over.',
           '`dartvel.module.start` runs on the server too, so it may not use '
               'Flutter; put menu links and cards in `ui`.',
         ]),

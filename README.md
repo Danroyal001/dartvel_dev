@@ -184,7 +184,8 @@ module declares what it needs (`dependsOn`), whether it can be switched off
 `DVModuleSlots`). The server-rendered page goes with it: a link or card a module
 added is marked when the build captures the page, and while the module is off
 the server leaves it out, so a reader without scripts or a crawler never gets
-a dead link. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
+a dead link, and what came after it is already where the app draws it, so
+nothing moves when the app takes over. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
 
 ### First-party modules
 

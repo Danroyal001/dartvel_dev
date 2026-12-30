@@ -82,3 +82,23 @@ String dvWithoutSwitchedOffModules(String html) => dvWithoutModules(
       html,
       (String id) => dvModuleRegistry.maybeGet(id) != null && !dvModuleRegistry.isEnabled(id),
     );
+
+/// The ids of the modules this process registered that are off for the
+/// tenant the work is for, sorted.
+List<String> dvSwitchedOffModuleIds() => <String>[
+      for (final String id in dvModuleRegistry.ids)
+        if (!dvModuleRegistry.isEnabled(id)) id,
+    ]..sort();
+
+final RegExp _htmlTag = RegExp('<html(?=[\\s>])', caseSensitive: false);
+
+/// [document] with its `<html>` tag saying which modules are off
+/// (`data-dv-off="blog gallery"`): the SSR-first stylesheet moves what
+/// follows a switched-off module's card to where the app draws it then
+/// (`html[data-dv-off~=blog]`). [document] itself when [off] is empty.
+String dvWithOffModulesMarked(String document, List<String> off) {
+  if (off.isEmpty) return document;
+  final RegExpMatch? tag = _htmlTag.firstMatch(document);
+  if (tag == null) return document;
+  return '${document.substring(0, tag.end)} data-dv-off="${off.join(' ')}"${document.substring(tag.end)}';
+}

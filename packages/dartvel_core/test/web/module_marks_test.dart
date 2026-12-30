@@ -37,6 +37,8 @@ void main() {
     dvPurgeRenderedPages();
   });
 
+  group('data-dv-off', moduleOffAttributeTests);
+
   group('dvWithoutModules', () {
     test('leaves out each element a switched-off module contributed, whole', () {
       final String out = dvWithoutModules(_captured, (String id) => id == 'blog');
@@ -104,5 +106,32 @@ void main() {
       expect(acme, isNot(contains('href="/blog"')));
       expect(dvRenderRoutePage(_shell, page), contains('href="/blog"'));
     });
+  });
+}
+
+// With a module off, the server says so on the page (`data-dv-off`), so the
+// SSR-first stylesheet moves what follows the module's card to where the app
+// draws it then (ssr_first_layout.dart): no gap, and no jump at the handover.
+void moduleOffAttributeTests() {
+  const DVRoutePage page = DVRoutePage(route: '/', title: 'Home', html: _captured);
+
+  test('the page names each registered module that is off, sorted', () async {
+    await _mount(<String>['contact', 'blog', 'gallery']);
+    await dvModuleRegistry.disable('gallery');
+    await dvModuleRegistry.disable('blog');
+    expect(dvRenderRoutePage(_shell, page), contains('<html data-dv-off="blog gallery">'));
+  });
+
+  test('with every module on, the page names none', () async {
+    await _mount(<String>['blog', 'contact']);
+    expect(dvRenderRoutePage(_shell, page), isNot(contains('data-dv-off')));
+  });
+
+  test('dvWithOffModulesMarked keeps the attributes the html tag had', () {
+    expect(
+      dvWithOffModulesMarked('<!DOCTYPE html><html lang="en"><head></head></html>', <String>['blog']),
+      '<!DOCTYPE html><html data-dv-off="blog" lang="en"><head></head></html>',
+    );
+    expect(dvWithOffModulesMarked('<html><body></body></html>', const <String>[]), '<html><body></body></html>');
   });
 }
