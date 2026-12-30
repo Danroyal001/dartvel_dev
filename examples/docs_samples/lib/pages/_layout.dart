@@ -12,6 +12,12 @@ class const Layout({super.key, required super.child}) extends DartvelLayout {
           DVNavLink(to: DVRoutes.about, child: const DVText('About')),
         ], spacing: 16),
         Expanded(child: child),
+        // © <year> <holder>, linking where dartvel.copyright says.
+        DVCopyrightLink(
+          holder: DartvelConfig.copyrightHolder,
+          url: DartvelConfig.copyrightUrl,
+          label: DartvelConfig.copyrightLabel,
+        ),
       ]);
 }
 // docs:end

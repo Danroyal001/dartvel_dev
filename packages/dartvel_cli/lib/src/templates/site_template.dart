@@ -238,7 +238,15 @@ class const Layout({super.key, required super.child}) extends DartvelLayout {
       ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 12).backgroundColor(scheme.surfaceContainerLow).width(double.infinity).align(Alignment.center)),
       Expanded(child: child),
       DVBox(
-        DVText('© \${DateTime.now().year} \$siteName').modifier(const DVModifier().fontSize(14).color(scheme.onSurfaceVariant)),
+        // The copyright line, as a link: its holder, address and name are
+        // dartvel.copyright in pubspec.yaml (by default the app's name and its
+        // home page).
+        DVCopyrightLink(
+          holder: DartvelConfig.copyrightHolder,
+          url: DartvelConfig.copyrightUrl,
+          label: DartvelConfig.copyrightLabel,
+          style: DVModifier().fontSize(14).color(scheme.onSurfaceVariant),
+        ),
       ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 24).centered()),
     ]);
   }

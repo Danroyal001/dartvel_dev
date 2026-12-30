@@ -74,6 +74,13 @@ dartvel:
           - html: <script src="https://cdn.example.com/chat.js" async></script>
   # docs:end
 
+  # docs:start yaml-copyright
+  copyright:
+    holder: Acme Ltd
+    url: https://acme.example/apps
+    label: "Acme Ltd: more apps"
+  # docs:end
+
   # docs:start yaml-file-associations
   fileAssociations:
     - mimeType: application/x-shop-order

@@ -26,6 +26,7 @@ library;
 
 import 'src/auth/sms_code.dart';
 import 'src/config/accessibility_controls.dart';
+import 'src/config/copyright.dart';
 import 'src/config/data_api.dart';
 import 'src/config/file_associations.dart';
 import 'src/config/platforms.dart';
@@ -34,6 +35,7 @@ import 'src/observability/open_telemetry_config.dart';
 
 export 'src/auth/sms_code.dart' show DVSmsCodeConfig;
 export 'src/config/accessibility_controls.dart';
+export 'src/config/copyright.dart';
 export 'src/config/data_api.dart';
 export 'src/config/file_associations.dart';
 export 'src/config/platforms.dart';
@@ -81,6 +83,10 @@ abstract class DartvelConfig {
   /// build links the SMS User Consent reader.
   DVSmsCodeConfig get smsCode => const DVSmsCodeConfig();
 
+  /// `dartvel.copyright`: the footer copyright line's holder, where it
+  /// links and the link's name. By default the app's name and its home page.
+  DVCopyrightConfig get copyright => const DVCopyrightConfig();
+
   /// The `dartvel:` object this configuration is, as the YAML would have
   /// written it. Fields at their defaults are left out.
   Map<String, Object?> toPubspec() => <String, Object?>{
@@ -105,6 +111,7 @@ abstract class DartvelConfig {
         if (!dataApi.isDefault) DVDataApiConfig.key: dataApi.toPubspec(),
         if (forms.toPubspec().isNotEmpty) 'forms': forms.toPubspec(),
         if (!smsCode.isDefault) DVSmsCodeConfig.key: smsCode.toPubspec(),
+        if (!copyright.isDefault) DVCopyrightConfig.key: copyright.toPubspec(),
       };
 }
 
@@ -118,7 +125,8 @@ class DartvelPubspecConfig extends DartvelConfig {
       this.accessibilityDefaultControls = DVAccessibilityDefaultControlsConfig.off,
       this.dataApi = DVDataApiConfig.off,
       this.forms = const DVFormsConfig(),
-      this.smsCode = const DVSmsCodeConfig()});
+      this.smsCode = const DVSmsCodeConfig(),
+      this.copyright = const DVCopyrightConfig()});
 
   /// Reads [section], the `dartvel:` object. Problems are collected, not
   /// thrown, in the same words the build prints.
@@ -159,6 +167,12 @@ class DartvelPubspecConfig extends DartvelConfig {
     } on ArgumentError catch (error) {
       problems.add('${error.name}: ${error.message}');
     }
+    DVCopyrightConfig copyright = const DVCopyrightConfig();
+    try {
+      copyright = DVCopyrightConfig.read(section[DVCopyrightConfig.key]);
+    } on ArgumentError catch (error) {
+      problems.add('${error.name}: ${error.message}');
+    }
     return DartvelPubspecConfig._(
       associations.associations,
       platforms.settings,
@@ -168,6 +182,7 @@ class DartvelPubspecConfig extends DartvelConfig {
       dataApi: dataApi,
       forms: forms,
       smsCode: smsCode,
+      copyright: copyright,
     );
   }
 
@@ -190,6 +205,9 @@ class DartvelPubspecConfig extends DartvelConfig {
 
   @override
   final DVSmsCodeConfig smsCode;
+
+  @override
+  final DVCopyrightConfig copyright;
 
 
   final List<String> problems;

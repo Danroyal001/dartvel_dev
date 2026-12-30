@@ -1327,7 +1327,7 @@ void main() {
 
     // ChopDesk and EatingToday, 3.47.12: a link whose name is not the words it
     // paints ("Browse every recipe" painting "Recipes", "Set up your
-    // restaurant, first month free" painting "Set up your restaurant") had
+    // restaurant today" painting "Set up your restaurant") had
     // only its name, hidden for readers, and the painted words drawn as
     // decoration: Ctrl+F found no link for the words on screen.
     test('a link painting other words than its name carries them as its own findable text', () {

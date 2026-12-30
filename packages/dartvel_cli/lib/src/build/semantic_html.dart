@@ -34,6 +34,7 @@ class DVSemanticNode {
     this.fieldAutocomplete,
     this.fieldSmsCode = false,
     this.inSentence = false,
+    this.sameTab = false,
     this.module,
     this.row,
     this.children = const <DVSemanticNode>[],
@@ -79,6 +80,11 @@ class DVSemanticNode {
   /// paragraph with this one in its place.
   final bool inSentence;
 
+  /// A link to another site that asked to open in this tab
+  /// (`dartvel:same-tab`, DVLinkTarget.sameTab in dartvel_flutter): written
+  /// with no `target=_blank`, as the running app follows it.
+  final bool sameTab;
+
   /// The module whose contribution to a slot this is (`dartvel:module|<id>`):
   /// the document marks it `data-dv-module`, and the server leaves it out
   /// while that module is switched off. Null for what the application drew.
@@ -102,6 +108,7 @@ class DVSemanticNode {
         fieldAutocomplete: fieldAutocomplete,
         fieldSmsCode: fieldSmsCode,
         inSentence: inSentence,
+        sameTab: sameTab,
         row: row,
         children: children,
       );
@@ -118,6 +125,7 @@ class DVSemanticNode {
         fieldAutocomplete: fieldAutocomplete,
         fieldSmsCode: fieldSmsCode,
         inSentence: inSentence,
+        sameTab: sameTab,
         module: module,
         children: children,
       );
@@ -147,6 +155,7 @@ class DVSemanticNode {
         fieldAutocomplete: _autocomplete(json['autocomplete']),
         fieldSmsCode: json['smsCode'] == true,
         inSentence: json['inSentence'] == true,
+        sameTab: json['sameTab'] == true,
         module: json['module'] as String?,
         row: json['row'] as String?,
         children: <DVSemanticNode>[
@@ -255,7 +264,7 @@ void _write(StringBuffer out, List<DVSemanticNode> nodes, int depth,
       // title and aria-label are the control's name twice over: the tooltip a
       // pointer sees and the name a screen reader reads, the same words the
       // running app shows on hover (see tooltips.dart in dartvel_flutter).
-      out.writeln('<a ${module == null ? '' : 'data-dv-module="$module" '}href="${_attribute.convert(node.href!)}"${_newTab(node.href!)}'
+      out.writeln('<a ${module == null ? '' : 'data-dv-module="$module" '}href="${_attribute.convert(node.href!)}"${node.sameTab ? '' : _newTab(node.href!)}'
           '${_nameAttributes(name)}>${_text.convert(name)}</a>');
       continue;
     }
@@ -527,7 +536,7 @@ String _sentence(DVSemanticNode node) {
     pieces.add((
       words,
       href != null && href.isNotEmpty
-          ? '<a href="${_attribute.convert(href)}"${_newTab(href)}${_nameAttributes(words)}>'
+          ? '<a href="${_attribute.convert(href)}"${child.sameTab ? '' : _newTab(href)}${_nameAttributes(words)}>'
                 '${_text.convert(words)}</a>'
           : _text.convert(words),
     ));

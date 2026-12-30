@@ -59,6 +59,14 @@ void main() {
     expect(nodes.where((n) => n['label'] == 'Only'), hasLength(1));
   });
 
+  test('a link that asked for this tab says so and keeps its role', () async {
+    final nodes = await capture(
+        '<flt-semantics><a href="https://example.org/" flt-semantics-identifier="dartvel:same-tab">Example</a></flt-semantics>');
+    final link = nodes.singleWhere((n) => n['href'] == 'https://example.org/');
+    expect(link['role'], 'link');
+    expect(link['sameTab'], isTrue);
+  });
+
   test('a link placed in a sentence keeps its role and says it is in the sentence', () async {
     // DVWidgetSpan marks the node it places with the identifier
     // dartvel:in-sentence. It is still a link (the audit checks links by role),

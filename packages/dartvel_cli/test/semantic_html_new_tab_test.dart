@@ -62,4 +62,24 @@ dartvel:
     expect(html, contains('href="https://example.com/pricing" title="Pricing"'));
     expect(html, contains('href="https://elsewhere.org/" target="_blank" rel="noopener"'));
   });
+
+  test('a link to another site that asked for this tab stays in this tab', () {
+    // DVNavLink(target: DVLinkTarget.sameTab) marks its node
+    // dartvel:same-tab: the running app follows it in this tab, so the page
+    // served before Flutter takes over must not open it beside (owner, 30 Dec
+    // 2026: the footer's copyright link replaces the page).
+    final String html = dvSemanticHtml(const <DVSemanticNode>[
+      DVSemanticNode(href: 'https://dartvel.tools.sigmadev.digital', label: 'SigmaDev Digital Ltd: more apps', sameTab: true),
+    ]);
+    expect(html, contains('href="https://dartvel.tools.sigmadev.digital" title="SigmaDev Digital Ltd: more apps"'));
+    expect(html, isNot(contains('target=')));
+  });
+
+  test('the same-tab mark survives the capture JSON', () {
+    final List<DVSemanticNode> nodes = DVSemanticNode.listFromJson(
+        '[{"href":"https://example.org/","label":"Example","sameTab":true}]');
+    expect(nodes.single.sameTab, isTrue);
+    expect(nodes.single.withoutModule().sameTab, isTrue);
+    expect(nodes.single.withoutRow().sameTab, isTrue);
+  });
 }

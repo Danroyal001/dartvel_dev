@@ -1219,7 +1219,7 @@ class _Layout {
   /// text.
   ///
   /// A control's name is what the app says it is ("Browse every recipe",
-  /// "Set up your restaurant, first month free"); what it paints can be other
+  /// "Set up your restaurant today"); what it paints can be other
   /// words ("Recipes", "Set up your restaurant"). The document holds the
   /// name, hidden from the eye where none of it is painted, and the painted
   /// words were drawn by the aria-hidden layer as CSS content: Ctrl+F found
