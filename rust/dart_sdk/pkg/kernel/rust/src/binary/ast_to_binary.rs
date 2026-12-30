@@ -205,6 +205,8 @@ pub struct BinaryPrinter<'c> {
     /// When set, the nodes metadata can be attached to are recorded (by
     /// address) instead of looked up in the repositories ([metadataNodes]).
     metadataTrace: Option<Vec<(usize, MetadataNode)>>,
+    /// When set, [metadataTrace] holds only these nodes.
+    metadataTraceOnly: Option<std::sync::Arc<TraceOnly>>,
     /// `_metadataSink`, swapped with [sink] while a payload is written.
     metadataSink: Vec<u8>,
     /// Whether [sink] is the metadata sink now (`!identical(_sink, _mainSink)`).
@@ -289,7 +291,13 @@ impl<'c> BinaryPrinter<'c> {
             index,
         };
         if let Some(trace) = &mut self.metadataTrace {
-            if address != 0 {
+            let wanted = match (self.metadataTraceOnly.as_deref(), node.owner) {
+                (None, _) => true,
+                (Some(TraceOnly::Owners(owners)), MetadataOwner::Node(owner)) => owners.contains(&owner),
+                (Some(TraceOnly::Owners(_)), MetadataOwner::Component) => false,
+                (Some(TraceOnly::Addresses(addresses)), _) => addresses.contains(&address),
+            };
+            if address != 0 && wanted {
                 trace.push((address, node));
             }
             return Ok(());
@@ -404,6 +412,7 @@ impl<'c> BinaryPrinter<'c> {
             stackBudget: Some(callerStackBudget),
             metadataActive: !component.metadata.is_empty(),
             metadataTrace: None,
+            metadataTraceOnly: None,
             metadataSink: Vec::new(),
             inMetadataPayload: false,
             metadataMappings: vec![Vec::new(); component.metadata.len()],
@@ -4115,5 +4124,34 @@ pub fn roundTripWithMetadata(
             return result.map_err(|e| e.to_string());
         }
         order = loads;
+    }
+}
+
+/// Which nodes [metadataNodesOf] records.
+pub enum TraceOnly {
+    /// The nodes of these owners (members, by reference).
+    Owners(crate::fx::HashSet<CnId>),
+    /// The nodes at these addresses.
+    Addresses(crate::fx::HashSet<usize>),
+}
+
+/// [metadataNodes] of some nodes only ([only]), in the order the writer
+/// reaches them: a full pass, without a record of every node.
+pub fn metadataNodesOf(component: &Component, only: TraceOnly) -> std::result::Result<Vec<(usize, MetadataNode)>, WriteError> {
+    let only = std::sync::Arc::new(only);
+    let run = |deep: bool| {
+        let mut printer = BinaryPrinter::new(component);
+        printer.metadataActive = true;
+        printer.metadataTrace = Some(Vec::new());
+        printer.metadataTraceOnly = Some(only.clone());
+        if deep {
+            printer.stackBudget = None;
+        }
+        printer.writeComponent()?;
+        Ok(printer.metadataTrace.take().unwrap_or_default())
+    };
+    match run(false) {
+        Err(WriteError(message)) if message == needsDeepStack => withDeepStack(|| run(true)),
+        result => result,
     }
 }

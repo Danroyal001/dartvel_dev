@@ -16,7 +16,7 @@
 use std::mem::Discriminant;
 
 use kernel::ast::*;
-use kernel::fx::HashMap;
+use kernel::fx::{HashMap, HashSet};
 use kernel::reference_index::{NodeIndex, TypeParameterDeclaration};
 use kernel::visitor::Node;
 use vm::modular::metadata::call_site_attributes::CallSiteAttributesMetadata;
@@ -32,14 +32,21 @@ pub struct CallSiteMarks {
     byMember: HashMap<CnId, HashMap<Place, DartType>>,
 }
 
-/// Calls [f] with each expression of each member of [component] and its
-/// place.
-fn forEachPlace<'a>(component: &'a Component, f: &mut dyn FnMut(CnId, &'a Expression, Place)) {
+/// Calls [f] with each expression the annotator can mark (instance sets,
+/// instance invocations, `==` calls) of each member of [component] in
+/// [members], and its place.
+fn forEachPlace<'a>(component: &'a Component, members: &HashSet<CnId>, f: &mut dyn FnMut(CnId, &'a Expression, Place)) {
     for member in membersInVisitOrder(component) {
         let reference = member.reference();
+        if !members.contains(&reference) {
+            continue;
+        }
         let mut seen: HashMap<(Discriminant<Expression>, Offset), u32> = HashMap::default();
         forEachNodeOfMember(member, &mut |node| {
             let Node::Expression(e) = node else { return };
+            if !matches!(e, Expression::InstanceSet { .. } | Expression::InstanceInvocation { .. } | Expression::EqualsCall { .. }) {
+                return;
+            }
             let at = (std::mem::discriminant(e), expressionFileOffset(e));
             let count = seen.entry(at).or_insert(0);
             let place = (at.0, at.1, *count);
@@ -52,12 +59,12 @@ fn forEachPlace<'a>(component: &'a Component, f: &mut dyn FnMut(CnId, &'a Expres
 impl CallSiteMarks {
     /// The marks [marks] (by the address of the node they are on) of
     /// [component]'s expressions.
-    pub fn of(component: &Component, marks: &HashMap<usize, DartType>) -> Self {
+    pub fn of(component: &Component, marks: &HashMap<usize, DartType>, owners: &HashSet<CnId>) -> Self {
         let mut out = CallSiteMarks::default();
         if marks.is_empty() {
             return out;
         }
-        forEachPlace(component, &mut |member, e, place| {
+        forEachPlace(component, owners, &mut |member, e, place| {
             if let Some(t) = marks.get(&(e as *const Expression as usize)) {
                 out.byMember.entry(member).or_default().insert(place, t.clone());
             }
@@ -68,16 +75,17 @@ impl CallSiteMarks {
     /// The nodes of [component] (by address) at the marks' places, with
     /// their marks, where every declaration the receiver type names is
     /// still there.
-    pub fn found(&self, component: &Component) -> Vec<(usize, CallSiteAttributesMetadata)> {
+    pub fn found(&self, component: &Component) -> Vec<(CnId, usize, CallSiteAttributesMetadata)> {
         let mut out = Vec::new();
         if self.byMember.is_empty() {
             return out;
         }
         let index = NodeIndex::new(component);
-        forEachPlace(component, &mut |member, e, place| {
+        let members: HashSet<CnId> = self.byMember.keys().copied().collect();
+        forEachPlace(component, &members, &mut |member, e, place| {
             let Some(t) = self.byMember.get(&member).and_then(|m| m.get(&place)) else { return };
             if carried(&index, t) {
-                out.push((e as *const Expression as usize, CallSiteAttributesMetadata { receiverType: t.clone() }));
+                out.push((member, e as *const Expression as usize, CallSiteAttributesMetadata { receiverType: t.clone() }));
             }
         });
         out

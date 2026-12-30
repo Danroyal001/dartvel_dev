@@ -17,10 +17,10 @@ mod call_site_marks;
 mod names;
 
 use call_site_marks::CallSiteMarks;
-use kernel::ast::{Component, DartType, MetadataRepository};
+use kernel::ast::{CnId, Component, DartType, MetadataNode, MetadataOwner, MetadataRepository};
 use kernel::binary::ast_from_binary::loadComponentWithMetadataInOrder;
-use kernel::binary::ast_to_binary::{metadataNodes, writeComponentToBytes};
-use kernel::fx::HashMap;
+use kernel::binary::ast_to_binary::{TraceOnly, metadataNodesOf, writeComponentToBytes};
+use kernel::fx::{HashMap, HashSet};
 use vm::metadata::Repository;
 use vm::modular::metadata::call_site_attributes::{CallSiteAttributesMetadata, CallSiteAttributesMetadataRepository};
 use vm::modular::transformations::call_site_annotator;
@@ -114,12 +114,18 @@ fn afterLoading(component: &mut Component, madeForTheStage: &std::collections::H
         // Upstream's stage reads its input with no repositories: the
         // marks are taken off before it.
         let mut first: HashMap<usize, DartType> = HashMap::default();
+        let mut owners: HashSet<CnId> = HashSet::default();
         let repositories = std::mem::take(&mut component.metadata);
         for repository in repositories {
             let any: Box<dyn std::any::Any> = repository;
             if let Ok(repository) = any.downcast::<Repository<CallSiteAttributesMetadata>>() {
-                if !repository.mapping.is_empty() {
-                    for (address, node) in metadataNodes(component).map_err(|e| e.0)? {
+                for node in repository.mapping.keys() {
+                    if let MetadataOwner::Node(owner) = node.owner {
+                        owners.insert(owner);
+                    }
+                }
+                if !owners.is_empty() {
+                    for (address, node) in metadataNodesOf(component, TraceOnly::Owners(owners.clone())).map_err(|e| e.0)? {
                         if let Some(mark) = repository.mapping.get(&node) {
                             first.insert(address, mark.receiverType.clone());
                         }
@@ -127,7 +133,7 @@ fn afterLoading(component: &mut Component, madeForTheStage: &std::collections::H
                 }
             }
         }
-        CallSiteMarks::of(component, &first)
+        CallSiteMarks::of(component, &first, &owners)
     };
     clock.mark("kernel: first call-site marks");
     transformComponent(component, Upstream::Dart3_14_2)?;
@@ -138,9 +144,10 @@ fn afterLoading(component: &mut Component, madeForTheStage: &std::collections::H
         let carried = marks.found(component);
         let annotated = call_site_annotator::annotate(component);
         if !carried.is_empty() || !annotated.is_empty() {
-            let positions = metadataNodes(component).map_err(|e| e.0)?;
+            let addresses: HashSet<usize> = carried.iter().map(|m| m.1).chain(annotated.iter().map(|m| m.0)).collect();
+            let positions: HashMap<usize, MetadataNode> = metadataNodesOf(component, TraceOnly::Addresses(addresses)).map_err(|e| e.0)?.into_iter().collect();
             let at = |address: usize| positions.get(&address).copied().ok_or_else(|| "a call-site mark on a node not in the tree".to_string());
-            for (address, mark) in carried {
+            for (_, address, mark) in carried {
                 callSites.mapping.insert(at(address)?, mark);
             }
             for (address, receiverType) in annotated {
