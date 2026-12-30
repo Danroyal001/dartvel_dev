@@ -14,6 +14,21 @@ import 'package:web/web.dart' as web;
 bool _loaded = false;
 final Set<String> _registered = <String>{};
 
+// Who hears that Google had no ad for a unit, by its view type.
+final Map<String, VoidCallback?> _unfilled = <String, VoidCallback?>{};
+
+/// AdSense marks a unit it could not fill with `data-ad-status="unfilled"`
+/// (Google: "Hide unfilled ad units"). Watched, so the slot can draw its
+/// fallback instead of an empty box.
+void _watchUnfilled(web.HTMLElement unit, String viewType) {
+  void changed(JSArray<web.MutationRecord> _, web.MutationObserver __) {
+    if (unit.getAttribute('data-ad-status') == 'unfilled') _unfilled[viewType]?.call();
+  }
+
+  web.MutationObserver(changed.toJS).observe(
+      unit, web.MutationObserverInit(attributes: true, attributeFilter: <JSString>['data-ad-status'.toJS].toJS));
+}
+
 /// The page's `adsbygoogle` queue, made if the script has not run yet.
 JSObject _queue() {
   final JSAny? existing = globalContext.getProperty('adsbygoogle'.toJS);
@@ -47,10 +62,12 @@ Widget? dvAdSenseUnit({
   required String slot,
   required bool nonPersonalised,
   required bool testMode,
+  VoidCallback? onUnfilled,
 }) {
   dvLoadAdSense(publisherId, nonPersonalised: nonPersonalised);
   final String viewType =
       'dv-adsense-$publisherId-$slot${testMode ? '-test' : ''}';
+  _unfilled[viewType] = onUnfilled;
   if (_registered.add(viewType)) {
     ui_web.platformViewRegistry.registerViewFactory(viewType, (int _) {
       final web.HTMLElement unit =
@@ -62,6 +79,7 @@ Widget? dvAdSenseUnit({
         ..display = 'block'
         ..width = '100%'
         ..height = '100%';
+      _watchUnfilled(unit, viewType);
       void push(JSNumber _) {
         // A unit is filled once it is in the document; the platform view is
         // attached after the factory returns.
