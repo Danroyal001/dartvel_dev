@@ -112,7 +112,7 @@ int main(List<String> arguments) {
     version: version,
     description: _description,
     summary: 'Dartvel command line',
-    maintainer: 'Daniel Effiong <danroyaleffiong@gmail.com>',
+    maintainer: 'SigmaDev Digital Ltd <danroyaleffiong@gmail.com>',
     homepage: 'https://dartvel.dev',
     license: 'FSL-1.1-MIT',
     // The launcher unpacks its bundle with tar and gzip on first run; a minimal

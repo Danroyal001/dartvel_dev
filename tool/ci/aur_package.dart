@@ -28,7 +28,7 @@ const String _repository = 'https://github.com/Danroyal001/dartvel_dev';
 const String _rawRepository = 'https://raw.githubusercontent.com/Danroyal001/dartvel_dev';
 const String _description =
     'Dartvel command line: a full-stack platform for Flutter (prebuilt release binary)';
-const String _maintainer = 'Daniel Effiong <danroyaleffiong@gmail.com>';
+const String _maintainer = 'SigmaDev Digital Ltd <danroyaleffiong@gmail.com>';
 
 /// Arch architecture to the release asset that holds its binary.
 const Map<String, String> aurAssets = <String, String>{
