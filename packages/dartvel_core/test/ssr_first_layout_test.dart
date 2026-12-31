@@ -1566,6 +1566,50 @@ void main() {
       expect(out, isNot(contains('content:"Cloud and DevOps"')));
     });
 
+    // EatingToday's home page, 3.50.13: the "See all 65 recipes" link under
+    // the recipe list sits 2,700 px down the page, wholly below the screen,
+    // with its whole box. It was taken for a box cut by the screen's bottom
+    // edge and reached a screen further down, over the footer, whose row of
+    // the lazy list the semantics host had not given a box yet: the footer's
+    // "© 2026 SigmaDev Digital Ltd" became a hidden copy inside the link's
+    // section (find met it twice), and the link's box grew down to hold it.
+    test('a link below the fold never takes footer words painted after it', () {
+      const String doc =
+          '<a href="/recipes" title="See every recipe" aria-label="See every recipe">See every recipe</a>\n'
+          '<a href="https://tools.example" title="SigmaDev Digital Ltd: more apps" aria-label="SigmaDev Digital Ltd: more apps">'
+          'SigmaDev Digital Ltd: more apps</a>\n';
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            _text('See all 65 recipes', <num>[20, 5002.5, 350, 48], z: 3),
+            _text('© 2026 SigmaDev Digital Ltd', <num>[20, 6166.5, 180, 48], z: 3),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'a', 'href': '/recipes', 'name': 'See every recipe', 'r': <num>[16, 4996.5, 358, 60]},
+            <String, Object?>{'k': 'a', 'href': 'https://tools.example', 'name': 'SigmaDev Digital Ltd: more apps', 'r': <num>[16, 6160.5, 188, 60]},
+          ]),
+          // The footer is painted, its link not read yet.
+          _width(1366, <Map<String, Object?>>[
+            _text('See all 65 recipes', <num>[129, 2737.5, 1108, 48], z: 3),
+            _text('© 2026 SigmaDev Digital Ltd', <num>[638, 3157.5, 180, 48], z: 3),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'a', 'href': '/recipes', 'name': 'See every recipe', 'r': <num>[125, 2731.5, 1116, 60]},
+          ]),
+        ]),
+      );
+      final RegExpMatch? link = RegExp(r'<a id="(dva\d+)" href="/recipes"[^>]*>((?:(?!</a>).)*)</a>').firstMatch(out);
+      expect(link, isNotNull, reason: out);
+      expect(link!.group(2), contains('See all 65 recipes'));
+      expect(link.group(2), isNot(contains('SigmaDev')), reason: out);
+      // Its box stays the 60 px the app lays it out at, at every width.
+      for (final RegExpMatch rule in RegExp('#${link.group(1)}\\{[^}]*height:([^;}]+)').allMatches(out)) {
+        expect(rule.group(1), '60px', reason: out);
+      }
+      // The footer link keeps its painted words; find meets them once.
+      expect(out, matches(RegExp(r'href="https://tools.example"[^>]*>(?:(?!</a>).)*© 2026 SigmaDev Digital Ltd')), reason: out);
+      expect(RegExp('© 2026 SigmaDev Digital Ltd').allMatches(_visibleText(out)).length, 1, reason: out);
+    });
+
     // EatingToday /recipes: every card title is the whole title in the
     // document, however the app cuts it short on screen, so find reaches it.
     test('text the app cuts short with an ellipsis is whole in the document', () {
