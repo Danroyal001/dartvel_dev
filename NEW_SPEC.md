@@ -589,7 +589,14 @@ The table is the contract. Each row says which entries a target has, what
   had scrolled (the find runtime then scrolls the app there), moves focus
   off it, fades it out over 200 ms (none with reduced motion) and marks
   `<html data-dv-app>`, which puts it back in the clipped box for find,
-  crawlers and print. On by default since 3.47.11; with it off every page is byte for
+  crawlers and print. A picture of the layer the app draws differently in a
+  dark scheme is a `<picture>` whose `<source media="(prefers-color-scheme:dark)">`
+  carries the dark one (never a CSS `content` swap on the image, which fetched
+  the light one first); a picture drawn from an
+  image variant lists its copies (`set` in the paint snapshot) as `srcset`,
+  from the copy the narrowest screen needs to the one a 3x screen needs at
+  its widest box, with a `sizes` that follows its box at every width. A
+  row's picture, filled per request, stays one plain image. On by default since 3.47.11; with it off every page is byte for
   byte what it was.
   Its fields are real inputs over the boxes the app paints for them, typable
   from the first paint. Just before the app says it has drawn, it carries

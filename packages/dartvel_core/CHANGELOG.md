@@ -1,4 +1,5 @@
 ## Unreleased
+- `DVImageVariants.copies` and `dvImageVariantOf`; the SSR-first layout writes a picture the app draws differently in a dark scheme as `<picture>` with a dark `<source>`, and a picture drawn from a variant with `srcset` and `sizes`. See the root CHANGELOG.md.
 - `DVAIReasoning` (`.off()`, `.effort(DVAIReasoningEffort)`, `.maxTokens(n)`) and `extraBody` on every HTTP AI adapter and per call (`chat`, `structuredOutput`, `DVAIAgentRequest`), mapped to each provider's own reasoning field. Default unchanged: nothing is sent unless set. See the README's "Reasoning and extra request fields".
 - `DVImageVariants.media`, `.srcset` and `.served`, `dvMediaImageKey`, `DVImageVariantRequest.mediaKey`, `DVDocumentBlock.image(sizes:)` and `toHtml(variants:)`, `DVStudioMediaLibrary.publicReader`, `DVStudioApi.publicMediaBytes`, `@DVModel.sortOrder()` and `DVStudioFieldSpec.sortOrder`. See the root CHANGELOG.md.
 
