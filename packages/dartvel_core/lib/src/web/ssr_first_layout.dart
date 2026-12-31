@@ -1338,8 +1338,21 @@ class _Layout {
       return longest > box[index] + 1 ? longest : screen;
     }
 
-    if (width.width > 0 && right >= width.width - 0.5) right = box[0] + most(2, width.width);
-    if (width.height > 0 && bottom >= width.height - 0.5) bottom = box[1] + most(3, width.height);
+    // Cut means the edge runs through the box: it starts on the screen and
+    // ends at the edge. A box wholly past the edge is not cut -- the host
+    // gives a control below the fold its whole box, in page coordinates --
+    // and reaching a screen further down from it took words painted below
+    // it as its own: EatingToday's "See all 65 recipes" link, 2,700 px down
+    // the page, took the footer's "© 2026 SigmaDev Digital Ltd" at 768,
+    // 1366 and 1920, so find met the footer's words inside the link's
+    // section, and the link's box grew down over the page to hold them
+    // (Dartvel 3.50.13).
+    if (width.width > 0 && box[0] < width.width - 0.5 && right >= width.width - 0.5 && right <= width.width + 0.5) {
+      right = box[0] + most(2, width.width);
+    }
+    if (width.height > 0 && box[1] < width.height - 0.5 && bottom >= width.height - 0.5 && bottom <= width.height + 0.5) {
+      bottom = box[1] + most(3, width.height);
+    }
     if (right == box[0] + box[2] && bottom == box[1] + box[3]) return box;
     return <double>[box[0], box[1], right - box[0], bottom - box[1]];
   }
