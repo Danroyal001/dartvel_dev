@@ -17,6 +17,8 @@ void main() {
       if (!directory.existsSync()) continue;
       for (final FileSystemEntity entity in directory.listSync(recursive: true)) {
         if (entity is! File) continue;
+        // Text files only: icons and fonts carry no page text.
+        if (!RegExp(r'\.(dart|html|txt|json|xml|js|css|md|webmanifest|yaml)$').hasMatch(entity.path)) continue;
         // Generated from the pages above; checking the sources covers it.
         if (entity.path.startsWith('lib/dartvel_client/')) continue;
         final List<String> lines = entity.readAsLinesSync();
