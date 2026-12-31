@@ -105,7 +105,7 @@ void codeBandTests() {
     await tester.pump(const Duration(seconds: 2));
     final Rect title = tester.getRect(find.textContaining('Open Studio on your live server with one code.', findRichText: true).first);
     final Rect code = tester.getRect(find.textContaining('# pubspec.yaml', findRichText: true).first);
-    final Rect body = tester.getRect(find.textContaining('Only people you grant can open it.', findRichText: true).first);
+    final Rect body = tester.getRect(find.textContaining('The code works once; after that only people you grant', findRichText: true).first);
     expect(code.left, greaterThan(title.right - 1), reason: 'the code sample sits beside the heading');
     expect(code.top, lessThan(title.bottom), reason: 'it starts beside the heading, not under it');
     expect(body.left, greaterThan(title.right - 1), reason: 'the paragraphs follow the code in the right column');
