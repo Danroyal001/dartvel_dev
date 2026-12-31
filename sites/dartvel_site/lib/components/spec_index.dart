@@ -33,13 +33,10 @@ Widget _docsPlatformIndex(BuildContext context) {
               .semanticHeading(3)),
           for (final String section in sections)
             if (groupOf(section) == group)
-              KeyedSubtree(
-                key: ValueKey<String>('spec:$section'),
-                child: DocsIndexRow(
-                  section: section,
-                  status: kDocsSpecStatus[section]!,
-                  href: covered[section]?.href,
-                ),
+              DocsIndexRow(
+                section: section,
+                status: kDocsSpecStatus[section]!,
+                href: covered[section]?.href,
               ),
         ], spacing: 4, crossAlign: .stretch),
   ], spacing: 22, crossAlign: .stretch);
@@ -59,30 +56,36 @@ Widget _docsIndexRow(
       .fontSize(15)
       .fontWeight(.w500)
       .color(href == null ? palette.ink : palette.accent));
-  return DVBox.row(<Widget>[
-    Flexible(
-      child: href == null
-          ? name
-          : DVNavLink(
-              to: DVRouteTarget(href),
-              padding: const .symmetric(vertical: 4),
-              child: name,
-            ),
-    ),
-    DVText(
-      shipped
-          ? 'Shipped'
-          : status == 'Designed'
-          ? 'Planned'
-          : 'Partly built',
-    ).modifier(const DVModifier()
-        .fontSize(12)
-        .fontWeight(.w700)
-        .color(shipped ? palette.accent : palette.ink)
-        .paddingSymmetric(horizontal: 9, vertical: 3)
-        .backgroundColor(shipped
-            ? palette.accent.withValues(alpha: 0.12)
-            : const Color(0xFFFFC857).withValues(alpha: 0.45))
-        .rounded(999)),
-  ], spacing: 12, align: .spaceBetween, crossAlign: .center);
+  // The key is the row's own, inside it: a list longer than 24 carries a
+  // child's key onto the layer it wraps the child in, so a key on the child
+  // would name two widgets.
+  return KeyedSubtree(
+    key: ValueKey<String>('spec:$section'),
+    child: DVBox.row(<Widget>[
+      Flexible(
+        child: href == null
+            ? name
+            : DVNavLink(
+                to: DVRouteTarget(href),
+                padding: const .symmetric(vertical: 4),
+                child: name,
+              ),
+      ),
+      DVText(
+        shipped
+            ? 'Shipped'
+            : status == 'Designed'
+            ? 'Planned'
+            : 'Partly built',
+      ).modifier(const DVModifier()
+          .fontSize(12)
+          .fontWeight(.w700)
+          .color(shipped ? palette.accent : palette.ink)
+          .paddingSymmetric(horizontal: 9, vertical: 3)
+          .backgroundColor(shipped
+              ? palette.accent.withValues(alpha: 0.12)
+              : const Color(0xFFFFC857).withValues(alpha: 0.45))
+          .rounded(999)),
+    ], spacing: 12, align: .spaceBetween, crossAlign: .center),
+  );
 }

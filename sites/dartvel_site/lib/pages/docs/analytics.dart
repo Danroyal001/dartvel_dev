@@ -286,7 +286,7 @@ Widget _docsAnalyticsPage(BuildContext context) => const DocsArticle(
           'On Android and iOS the build writes the AdMob app ID into the '
               'manifest and Info.plist for you. The banner comes from the '
               'Google Mobile Ads SDK, which the Google ads module '
-              '(dartvel add google-ads) links: no native folder is edited. '
+              '(`dartvel add google-ads`) links: no native folder is edited. '
               'Debug builds always show test ads; release builds the '
               'configured ones.',
           'Ads off for a paying member: `DV.Ads.adsOff = true`, kept on the '

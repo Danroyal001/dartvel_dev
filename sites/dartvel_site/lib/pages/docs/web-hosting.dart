@@ -196,7 +196,7 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
           'the web-server build fills in the right ones for every page '
           'it sends. Do not set the same header in nginx or another '
           'proxy as well: a browser enforces both, and the proxy\'s copy '
-          'goes out of date with your next build. dartvel dev --release '
+          'goes out of date with your next build. `dartvel dev --release` '
           'sends the same policy the built server sends, so a script it '
           'would refuse is refused in the preview too.',
         ),

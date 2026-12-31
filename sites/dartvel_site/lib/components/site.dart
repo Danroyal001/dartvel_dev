@@ -97,14 +97,14 @@ const String kDartvelVersion = '3.50.13';
 /// only as a design, held to docs/spec-status.json by
 /// test/docs_version_test.dart.
 const int kSpecShipped = 5;
-const int kSpecPartial = 103;
-const int kSpecDesigned = 2;
+const int kSpecPartial = 105;
+const int kSpecDesigned = 1;
 
 /// How many Dartvel packages are on pub.dev: every pubspec under packages/ and
 /// modules/ that does not say `publish_to: none`. Held to those files by
 /// test/docs_version_test.dart, because a count typed into the home page said
 /// six when pub.dev served ten.
-const int kPubPackages = 10;
+const int kPubPackages = 15;
 
 /// The oldest Dart and Flutter a Dartvel app builds on. Dart is the sdk floor
 /// every package declares; Flutter is the major.minor of the Dartvel release,

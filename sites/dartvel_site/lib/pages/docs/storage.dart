@@ -36,7 +36,7 @@ Widget _docsStoragePage(BuildContext context) => const DocsArticle(
                   'disk, or the directory an app owns on a device. The '
                   'default on a server: files in its data folder '
                   '(DARTVEL_DATA_DIR, else dartvel_data beside a web-server '
-                  'binary, .dartvel under dartvel dev)'],
+                  'binary, .dartvel under `dartvel dev`)'],
               <String>['DVMemoryFileStorageAdapter', 'Memory, gone when the '
                   'process stops: for tests'],
               <String>['S3FileStorageAdapter', 'Amazon S3, or any S3 API with '

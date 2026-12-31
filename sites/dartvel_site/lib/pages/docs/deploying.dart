@@ -67,7 +67,7 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
               r'$ dartvel admin setup-code --database /srv/shop/dartvel_data/data.db',
             ]),
             Bullets(<String>[
-              'Lost the log? dartvel admin setup-code prints a new code and '
+              'Lost the log? `dartvel admin setup-code` prints a new code and '
                   'replaces the old one. It is refused once Studio has an owner.',
               'The code carries 140 bits from a secure random and is compared '
                   'in constant time. A client may try five times in 15 minutes. '

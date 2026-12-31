@@ -75,3 +75,18 @@ class const ReadingScale({super.key}) extends DVClassWidget {
       DVText('Text at ${context.global<ReadingSettings>().scale}x');
 }
 // docs:end
+
+// docs:start offline-queue-banner-class
+// How many calls wait, and which the server refused, as a signal.
+class const QueuedCallsBanner({super.key}) extends DVClassWidget {
+  @override
+  Widget build(BuildContext context) {
+    final DVQueuedCalls queue = DV.Platform.network.queue.watch(context);
+    return DVBox.list(<Widget>[
+      if (queue.waiting > 0) DVText('Offline, ${queue.waiting} waiting'),
+      for (final DVRefusedCall refused in queue.refused)
+        DVText('Not sent: ${refused.reason}'),
+    ]);
+  }
+}
+// docs:end

@@ -73,6 +73,16 @@ Future<void> tenancy() async {
   DV.log(tenant);
 }
 
+Future<void> closeTenant() async {
+  // docs:start tenancy-remove
+  // On the server, once the caller is known to be allowed to close it:
+  final int removed = await DV.Tenants.remove('acme');
+  // Its rows in every tenant-scoped data model (modules too), its sessions
+  // and its Studio grants are gone; accounts stay, being the app's.
+  // docs:end
+  DV.log('$removed rows removed');
+}
+
 Future<void> privacy() async {
   // docs:start privacy-erase
   final DVExportArchive archive = await DV.Privacy.export(subject: 'user-1042');

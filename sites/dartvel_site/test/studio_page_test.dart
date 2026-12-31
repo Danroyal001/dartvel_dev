@@ -198,7 +198,7 @@ void main() {
       ).allMatches(list))
         m[1]!,
     ];
-    expect(labels, hasLength(15), reason: 'dvStudioScreens changed size');
+    expect(labels, hasLength(25), reason: 'dvStudioScreens changed size');
     final String free = sectionFrom(code(page), "Eyebrow('IN THE FREE STUDIO'");
     final String titles = cardFlags(free).keys.join(' | ');
     for (final String label in labels) {

@@ -94,15 +94,15 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               'sent there and comes back once signed in.',
           'Studio\'s code and its API answer a stranger as a path nobody '
               'serves. A public page loads none of Studio.',
-          'Lost the setup code? dartvel admin setup-code --database '
-              'dartvel_data/data.db prints a new one, until Studio has an '
+          'Lost the setup code? `dartvel admin setup-code --database '
+              'dartvel_data/data.db` prints a new one, until Studio has an '
               'owner.',
         ]),
       ],
     ),
     DocsSection(
       id: 'screens',
-      title: 'The 20 screens on the rail',
+      title: 'The 25 screens on the rail',
       children: <Widget>[
         DocsText(
           'The names are the ones on Studio\'s own rail. The last '
@@ -318,6 +318,26 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               'In none of the four tools.',
             ],
             <String>[
+              'Forms',
+              '/__studio/forms',
+              'The spam protection every form of your app has, changed '
+                  'without a rebuild: on or off, the least time a person '
+                  'takes, and Turnstile, hCaptcha or reCAPTCHA by its site '
+                  'key and the environment variable that holds the secret.',
+              'Partial against Webflow\'s reCAPTCHA setting: the captcha is '
+                  'web only, so a native app shows none.',
+            ],
+            <String>[
+              'API',
+              '/__studio/api-keys',
+              'Keys for other sites and apps to read the data models you '
+                  'open to them: read, or read and write, for every opened '
+                  'model or one, with an expiry. A key is stored hashed and '
+                  'shown once, and taken back here.',
+              'Partial against Bubble\'s Data API: no key usage in Studio '
+                  'and no per-record privacy rules.',
+            ],
+            <String>[
               'Team',
               '/__studio/team',
               'Who may open Studio. Grant and revoke access.',
@@ -413,7 +433,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Where Studio stands against Figma, Webflow, Bubble and Power Apps',
       children: <Widget>[
         DocsText(
-          'PARITY.md lists 74 features of those four tools. Each '
+          'PARITY.md lists 81 features of those four tools. Each '
           'row names the file that carries it, and a row without a '
           'file is not built. Done means a person can do the thing in '
           'free Studio today. It does not mean the thing works the way '
@@ -423,9 +443,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           columns: <String>['Compared with', 'Done', 'Partial', 'Missing'],
           rows: <List<String>>[
             <String>['Figma', '7', '6', '9'],
-            <String>['Webflow', '4', '13', '3'],
-            <String>['Bubble', '5', '12', '0'],
-            <String>['Power Apps', '3', '10', '2'],
+            <String>['Webflow', '4', '16', '2'],
+            <String>['Bubble', '6', '15', '0'],
+            <String>['Power Apps', '3', '11', '2'],
           ],
         ),
         DocsText(
@@ -471,8 +491,8 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Dartvel Studio',
           missing: <String>[
             'Built means each screen above works in free Studio. It does '
-                'not mean parity: see the counts above, where 41 rows of 74 '
-                'are Partial and 14 are Missing.',
+                'not mean parity: see the counts above, where 48 rows of 81 '
+                'are Partial and 13 are Missing.',
             'Drag from the palette is Partial: you insert by tapping an '
                 'entry or with the command palette, and there is no '
                 'drag-and-drop gesture.',
