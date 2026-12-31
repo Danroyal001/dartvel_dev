@@ -106,9 +106,12 @@ void main() {
         // dropping it when the first event lands.
         'sensors.accelerometer',
         'sensors.gyroscope',
-        // BiometricManager, a system service like any other. The prompt is
-        // the part still missing, for the reason the absence test states.
+        // BiometricManager, a system service like any other.
         'biometrics.canAuthenticate',
+        // The prompt, through the DartvelBiometrics class the build writes:
+        // its result arrives at an abstract callback class jnigen cannot
+        // subclass, so Java holds the answer and Dart polls it.
+        'biometrics.authenticate',
         // NotificationManager. This was recorded as needing an Activity; it
         // does not.
         'notifications.sendLocal',
@@ -179,14 +182,10 @@ void main() {
       // service on the application Context, not an Activity's; so is
       // BiometricManager, which is all canAuthenticate needs.
       //
-      // What is left is genuinely blocked, and not by the Activity either.
-      // BiometricPrompt.authenticate reports its result to an
-      // AuthenticationCallback, which is an abstract class -- jnigen
-      // implements interfaces and cannot subclass one, so the answer has
-      // nowhere to arrive. It needs a Java shim written beside the Context
-      // provider. NFC dispatch really is the Activity's.
+      // biometrics.authenticate left this list on 31 Dec 2026: the shim
+      // beside the Context provider (DartvelBiometrics) now holds the
+      // prompt's answer. NFC dispatch really is the Activity's.
       for (final name in <String>[
-        'biometrics.authenticate',
         'nfc.readTag',
       ]) {
         expect(DVAndroidBindings.implemented, isNot(contains(name)));

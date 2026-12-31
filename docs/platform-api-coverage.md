@@ -24,8 +24,7 @@ the native integration rule.
 
 **The remaining gaps are constraints, not backlog.** Each platform's
 capability file gives the reason per name, and they are worth reading before
-adding one: `BiometricPrompt` and NFC dispatch need an `Activity` rather than a
-`Context`; `UIScreen.nativeBounds` returns a struct through `objc_msgSend`,
+adding one: NFC dispatch needs an `Activity` rather than a `Context`; `UIScreen.nativeBounds` returns a struct through `objc_msgSend`,
 where the wrong entry point corrupts the stack rather than failing; a tab has
 no system tray and cannot resize its own window; an Android or iOS app owns no
 resizable window at all.
@@ -178,8 +177,7 @@ this is the only place the messaging is actually checked.
 
 `dart tool/binding_coverage.dart` counts it; on 2026-10-09 iOS claims 37 of
 103 names, up from 8. Every binding Android has, iOS has, except
-`bluetooth.pair` (below), plus `biometrics.authenticate` and
-`tracking.requestAuthorization`, which Android does not have.
+`bluetooth.pair` (below), plus `tracking.requestAuthorization`, which Android does not have.
 
 **Status: Partial. Unit-tested on Linux; not yet run on iOS.** The simulator
 job (`ios-device-apis` in `runtime-verification.yml`) was added with the code
@@ -273,7 +271,7 @@ Hand-written JNI is not an option: calling a Java method needs
 `_internal.dart`, a library whose header says it is for generated code.
 
 Absent, with reasons: notifications need a runtime channel and an API 33
-permission; biometrics and NFC need an `Activity` rather than a `Context`;
+permission; NFC needs an `Activity` rather than a `Context`;
 window controls do not apply; and `screen.geometry` would add a second answer
 that can disagree with the one Flutter already reports.
 
@@ -362,7 +360,6 @@ These have call sites in `dartvel_flutter` and no registration on any platform:
 
 | Area | Names | Why |
 | --- | --- | --- |
-| Biometrics | `biometrics.authenticate`, `biometrics.canAuthenticate` (bound on the web) | `BiometricPrompt` attaches to an `Activity`; `LAContext` is reachable but presents UI from the main thread |
 | NFC | `nfc.isAvailable`, `nfc.readTag` | Android delivers NFC dispatch to an `Activity`; iOS CoreNFC needs an entitlement |
 | Bluetooth | `bluetooth.isEnabled` | a permission and a runtime-granted one since API 31 |
 
@@ -413,3 +410,27 @@ Per platform, and none of it is shared:
 
 The embedded targets inherit whatever their host provides and are further
 behind still, since three of the four cannot yet build an application at all.
+
+## Biometrics on Android (31 Dec 2026)
+
+`biometrics.authenticate` is bound on Android. `BiometricPrompt` reports to an
+`AuthenticationCallback`, an abstract class jnigen cannot subclass, so
+`dartvel build android` writes `DartvelBiometrics.java` beside the Context
+provider for code that uses `DV.Platform.biometrics` (or a pubspec that
+declares the `biometrics` permission). It shows the platform prompt
+(`android.hardware.biometrics`, API 28; no AndroidX, no `FragmentActivity`)
+over the Activity in front, accepts weak biometrics so a Samsung face counts as
+well as a fingerprint, and keeps the answer for Dart to poll.
+
+A pass answers `true`. Anything else throws `DVBiometricException`, whose
+`DVBiometricFailure` says why: `cancelled`, `notEnrolled`, `unavailable`,
+`lockedOut`, `lockedOutPermanently`, `failed`, `timedOut` or `unsupported`, each
+with a plain sentence in `message`. `authenticate(reason: ...)` sets the
+prompt's title on Android and the `localizedReason` on iOS.
+
+Before this the binding was absent, the call threw "not registered", and Dartvel
+Authenticator told a person with a working fingerprint that "the check did not
+pass". Separately, the build declared `USE_BIOMETRIC` only for the deprecated
+`DV.Biometrics` spelling, so from 3.50.11 an app using `DV.Platform.biometrics`
+lost the permission and `canAuthenticate()` answered false. Both are fixed. The Java compiles against `android-35`; the prompt has not yet
+been run on a device with an enrolled fingerprint or face.

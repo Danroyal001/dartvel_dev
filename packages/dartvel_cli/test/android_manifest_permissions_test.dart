@@ -144,6 +144,24 @@ void main() {
       expect(_permissions(constructed), <String>{'USE_BIOMETRIC', 'VIBRATE'});
     });
 
+    // DV.Biometrics is deprecated in favour of DV.Platform.biometrics, and the
+    // detector only knew the old spelling: Dartvel Authenticator, which uses
+    // the new one, lost USE_BIOMETRIC from 3.50.11, so canAuthenticate()
+    // answered false and its fingerprint unlock disappeared.
+    test('and when it uses the DV.Platform.biometrics spelling', () {
+      final String used = _manifestFor(<String>[
+        _facade,
+        'final bool ok = await DV.Platform.biometrics.authenticate();',
+      ]);
+      expect(_permissions(used), <String>{'USE_BIOMETRIC', 'VIBRATE'});
+
+      final String chained = _manifestFor(<String>[
+        _facade,
+        'return await DV.Platform\n        .biometrics\n        .canAuthenticate();',
+      ]);
+      expect(_permissions(chained), <String>{'USE_BIOMETRIC', 'VIBRATE'});
+    });
+
     test('a comment naming it is not a use', () {
       final String out = _manifestFor(<String>[
         _facade,

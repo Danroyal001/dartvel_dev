@@ -40,7 +40,7 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
             ]),
             DocsCode('devices-platform'),
             DocsStatus('Platform', missing: <String>[
-              'On Android, biometrics and NFC tags are not bound yet.',
+              'On Android, NFC tags are not bound yet.',
               'The splash below is checked in widget tests; it has not yet '
                   'been watched on a phone.',
               'On iOS, share, location, contacts, pickers, permissions, '
