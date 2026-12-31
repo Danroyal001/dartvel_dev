@@ -59,6 +59,51 @@ Widget _docsAiPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'reasoning',
+          title: 'Pay only for the thinking you need',
+          children: <Widget>[
+            DocsText('Many models think before they answer, and every thinking '
+                'token is billed. For translation and other plain text work '
+                'that can be most of the cost. On deepseek-v4.1-flash through '
+                'OpenRouter, thinking took 2,537 of 2,765 output tokens for one '
+                'translation. With it off, the same call cost 6 to 10 times '
+                'less, with the same quality.'),
+            DocsCode('ai-reasoning'),
+            DocsTable(columns: <String>[
+              'Adapter',
+              'off()',
+              'effort(level)',
+              'maxTokens(n)',
+            ], rows: <List<String>>[
+              <String>['OpenRouter', 'reasoning.enabled false',
+                  'reasoning.effort', 'reasoning.max_tokens'],
+              <String>['OpenAI', 'reasoning_effort none', 'reasoning_effort',
+                  'Not sent. OpenAI has no budget field'],
+              <String>['Anthropic', 'thinking disabled', 'output_config.effort',
+                  'thinking budget_tokens'],
+              <String>['Gemini', 'thinkingBudget 0', 'thinkingLevel',
+                  'thinkingBudget'],
+              <String>['Ollama', 'think false', 'think level',
+                  'Not sent. Ollama has no budget field'],
+            ]),
+            Bullets(<String>[
+              'Set reasoning on the adapter. A call\'s own reasoning wins for '
+                  'that call. DVAIAgentRequest takes one too.',
+              'With no setting, nothing is sent and the model\'s default '
+                  'applies, as before.',
+              'A model that refuses a value answers with an error. You get '
+                  'DVAIProviderException, never a quiet fallback. Newer Claude '
+                  'models always think, so use effort low there instead of off.',
+            ]),
+            DocsNote('Fields Dartvel does not cover yet',
+                'Pass extraBody, a DVJsonObject, on the adapter or on one call. '
+                'It only adds fields. It never replaces the model, the '
+                'messages, the token limit, the tools or the reasoning field '
+                'the adapter writes, and a call\'s extraBody wins over the '
+                'adapter\'s.'),
+          ],
+        ),
+        DocsSection(
           id: 'tools',
           title: 'Let a model call your code',
           children: <Widget>[

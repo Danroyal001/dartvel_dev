@@ -7647,6 +7647,35 @@ Tool generation:
   `pubspec.yaml` to expose backend functions as tools. Add `@DVAIHidden()` to
   a backend function that must remain private under that mode.
 
+Reasoning and extra request fields:
+- `DVAIReasoning` is a typed, provider-neutral setting: `.off()`,
+  `.effort(DVAIReasoningEffort.low | medium | high)` and `.maxTokens(n)`
+  (`n > 0`, refused with `ArgumentError` before anything is sent). It is set on
+  an HTTP adapter (`reasoning:`) and overridden per call (`chat`,
+  `structuredOutput`, `DVAIAgentRequest`, and `DV.AI.chat`/`structuredOutput`,
+  which pass it to the configured adapter). A call's setting wins.
+- Each adapter maps it to the provider's real field: OpenRouter
+  `reasoning: {enabled: false | effort | max_tokens}`; OpenAI
+  `reasoning_effort` (`none` for off); Anthropic `thinking: {type: disabled}`,
+  `output_config.effort`, `thinking: {type: enabled, budget_tokens}`; Gemini
+  `generationConfig.thinkingConfig` (`thinkingBudget: 0` for off,
+  `thinkingLevel`, `thinkingBudget`); Ollama `think` (`false` or the level).
+  Where a provider has no such control (a token budget on OpenAI and Ollama,
+  anything on `LocalDVAIAdapter` or a custom adapter) the setting is not sent.
+  A model that refuses a value answers with an error, surfaced as
+  `DVAIProviderException`; there is no silent fallback.
+- The default is no setting: nothing is sent, the model's own default applies,
+  and existing applications behave as before. Docs point out that `off()` is
+  the cheap choice for translation and plain text work (measured 6 to 10 times
+  cheaper on `deepseek/deepseek-v4.1-flash`, where default reasoning was 2,537
+  of 2,765 output tokens).
+- `extraBody` (a typed `DVJsonObject`, never an untyped map) on the adapter
+  and per call adds provider fields Dartvel does not model yet. It only fills
+  in: a field the adapter sets (model, messages, token limit, tools,
+  structured-output format, the typed reasoning field) is never replaced, and
+  nested objects merge key by key. A call's `extraBody` wins over the
+  adapter's.
+
 ## A tool that spends money asks first
 
 A tool may declare that it needs confirmation before it runs:
