@@ -80,6 +80,8 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'dartvel add comments',
           'dartvel add contact',
           'dartvel add gallery',
+          'dartvel add google-ads',
+          'dartvel add adbirt',
         ]),
         Bullets(<String>[
           'Meta Pixel (DV.Modules.metaPixel): a page view per route and '
@@ -127,6 +129,24 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'it full-screen at its own address: arrow keys or a swipe for '
               'the next and previous photo, Escape to go back. Drag the '
               'photos into order in Studio\'s Data screen.',
+          'Google ads (DV.Modules.googleAds): AdSense on the web and '
+              'web-server builds, AdMob on Android and iOS, after the '
+              'visitor\'s choice, on the same DV.Ads rules: the slot keeps its '
+              'height from the first frame and nothing loads before a choice. '
+              'GoogleAdSlot(fallback: ...) draws another source where Google '
+              'cannot show an ad: desktop, embedded, or a view Google has no '
+              'ad for. testMode uses Google\'s sample IDs, so testing never '
+              'asks for a real ad.',
+          'Adbirt (DV.Modules.adbirt): Adbirt ads through the SigmaDev SSP, '
+              'on every target, embedded included. AdbirtSlot(slot: '
+              '\'home-banner\', size: \'320x50\') asks the SSP, then Adbirt '
+              'from the device, and shows Adbirt\'s ad or the app owner\'s '
+              'house ad; a view counts after one second half visible. No '
+              'cookies.',
+          'Ads off: DV.Modules.adbirt.adsOff, DV.Modules.googleAds.adsOff '
+              'and DV.Ads.adsOff are one switch, kept on the device. Turn it '
+              'on for a paying member and every slot takes no space and asks '
+              'for nothing.',
         ]),
         DocsShell(<String>[
           '# pubspec.yaml',

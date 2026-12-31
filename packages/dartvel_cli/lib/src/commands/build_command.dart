@@ -3294,9 +3294,7 @@ class BuildCommand extends Command<void> {
   /// from the Android manifest or the iOS Info.plist, in a marked block that
   /// comes back out when the declaration goes.
   void _writeAdMob(String root, String platform) {
-    final Object? ads = _dartvelSection(root)['ads'];
-    final DVAdMobSettings? admob =
-        ads is Map ? DVAdsSettings.fromConfig(ads).admob : null;
+    final DVAdMobSettings? admob = dvAdMobFromDartvel(_dartvelSection(root));
     final File target = File(platform == 'ios'
         ? p.join(root, 'ios', 'Runner', 'Info.plist')
         : p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));

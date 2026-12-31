@@ -1,0 +1,69 @@
+name: dartvel_adbirt
+description: Adbirt ads in any Dartvel app, through the SigmaDev SSP — one slot widget on every target, house ads when Adbirt has none, the framework's "ads off" switch for paying members.
+version: 3.50.13
+repository: https://github.com/Danroyal001/dartvel_dev
+homepage: https://dartvel.dev
+topics:
+  - dartvel
+  - ads
+  - advertising
+environment:
+  sdk: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.0"
+
+# Declared, because pub.dev infers platforms from imports (see
+# tool/pubspec_platforms_check.dart). Plain HTTP and Dartvel widgets: every
+# target, embedded Linux included.
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dartvel_core: ^3.50.13
+  dartvel_flutter: ^3.50.13
+  material_ui: ^1.11.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^4.0.0
+  test: ^1.28.0
+
+dartvel:
+  module:
+    id: adbirt
+    name: Adbirt ads
+    description: Adbirt ads through the SigmaDev SSP, with house ads when Adbirt has none.
+    version: 3.50.13
+    surface: Adbirt
+    start: startAdbirt
+    exports:
+      pages: false
+    # Studio shows these on the module's settings screen.
+    settings:
+      app: {type: string, default: '', label: App id on the SSP, help: "The app's id on the SigmaDev SSP dashboard, such as wahala. No ads are asked for without one."}
+    # The device asks the SSP for a decision, then asks Adbirt for the ad
+    # itself, so Adbirt sees the real visitor (its country comes from the
+    # caller's address). Both are reached from the device; nothing from the
+    # backend.
+    capabilities:
+      egress: [ssp.sigmadev.digital, dsp.adbirt.com]
+    csp:
+      connect-src:
+        - https://ssp.sigmadev.digital
+        - https://dsp.adbirt.com
+      img-src:
+        - https://ssp.sigmadev.digital
+        - https://*.adbirt.com
+        - https://storage.googleapis.com
+    operations:
+      ad: { native: real, web: real, backend: noop }
+  pagesDir: lib/pages
+  backendDir: lib/backend
+  apiBasePath: /api

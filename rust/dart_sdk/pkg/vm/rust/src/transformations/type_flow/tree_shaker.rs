@@ -220,14 +220,18 @@ pub fn treeShakeComponentKeeping(component: &mut Component, results: &dyn Analys
 }
 
 /// The component as it is before the tree shaker (what its and step
-/// final's type questions see).
+/// final's type questions see). Bodies are not copied whole: those
+/// questions ask a member's signature, its variables' declared types and
+/// the type parameters of the functions inside it, never its code, so each
+/// body becomes a block declaring those (see [slimBody]). A full copy was
+/// a second tree as large as the component.
 pub fn snapshotOf(component: &Component) -> Component {
     Component {
         strings: component.strings.clone(),
         names: component.names.clone(),
         uris: component.uris.clone(),
         constants: component.constants.clone(),
-        libraries: component.libraries.clone(),
+        libraries: component.libraries.iter().map(slimLibrary).collect(),
         mainMethod: component.mainMethod,
         nextVar: component.nextVar,
         nextTypeParam: component.nextTypeParam,
@@ -237,6 +241,85 @@ pub fn snapshotOf(component: &Component) -> Component {
         ..Component::default()
     }
 }
+
+/// [library], copied with its procedures' and constructors' bodies slimmed
+/// (one library at a time, so the whole tree is never copied at once).
+fn slimLibrary(library: &Library) -> Library {
+    let mut copy = library.clone();
+    let slimFunction = |function: &mut FunctionNode| {
+        if let Some(body) = &mut function.body {
+            **body = slimBody(body);
+        }
+    };
+    for p in &mut copy.procedures {
+        slimFunction(&mut p.function);
+    }
+    for c in &mut copy.classes {
+        for p in &mut c.procedures {
+            slimFunction(&mut p.function);
+        }
+        for k in &mut c.constructors {
+            slimFunction(&mut k.function);
+        }
+    }
+    for e in &mut copy.extensionTypeDeclarations {
+        for p in &mut e.procedures {
+            slimFunction(&mut p.function);
+        }
+    }
+    copy
+}
+
+/// A block that declares what [body] declares: each variable (without its
+/// initializer) and, for each function inside it, a function expression
+/// with that function's type parameters and return type.
+fn slimBody(body: &Statement) -> Statement {
+    let mut statements = Vec::new();
+    kernel::visitor::visitDescendants(kernel::visitor::Node::Statement(body), &mut |n| match n {
+        kernel::visitor::Node::Variable(v) => {
+            let variable = Variable {
+                id: v.id,
+                kind: v.kind,
+                fileOffset: v.fileOffset,
+                fileEqualsOffset: v.fileEqualsOffset,
+                annotations: Vec::new(),
+                flags: v.flags,
+                name: v.name,
+                r#type: v.r#type.clone(),
+                initializer: None,
+            };
+            statements.push(Statement::VariableStatement {
+                fileOffset: noOffset,
+                declaration: VariableDeclaration { fileOffset: noOffset, capturedContexts: None, variable: Box::new(variable) },
+            });
+        }
+        kernel::visitor::Node::Expression(Expression::FunctionExpression { id, function: f, .. })
+        | kernel::visitor::Node::Statement(Statement::FunctionDeclaration { id, function: f, .. }) => {
+            let function = FunctionNode {
+                fileOffset: f.fileOffset,
+                fileEndOffset: f.fileEndOffset,
+                asyncMarker: f.asyncMarker,
+                dartAsyncMarker: f.dartAsyncMarker,
+                typeParameters: f.typeParameters.clone(),
+                thisVariable: None,
+                requiredParameterCount: 0,
+                positionalParameters: Vec::new(),
+                namedParameters: Vec::new(),
+                returnType: f.returnType.clone(),
+                emittedValueType: f.emittedValueType.clone(),
+                redirectingFactoryTarget: None,
+                body: None,
+                scope: None,
+                capturedContexts: None,
+                lazyBody: LazyBody::Eager,
+            };
+            statements.push(Statement::Expression(Box::new(Expression::FunctionExpression { fileOffset: noOffset, id: *id, function: Box::new(function) })));
+        }
+        _ => {}
+    });
+    Statement::Block { fileOffset: noOffset, fileEndOffset: noOffset, statements, scope: None }
+}
+
 
 /// The tree shaker on [component], asking [index] (over the component's
 /// [snapshotOf]) and [typeEnvironment] its type questions.
