@@ -127,6 +127,7 @@ import '../build/capture_deps.dart';
 import '../build/chrome_launch.dart' show dvSystemChrome, dvNewestCachedChrome;
 import 'package:puppeteer/puppeteer.dart' as puppeteer show puppeteer;
 import '../build/android_gradle_speed.dart';
+import '../build/android_biometric_bridge.dart';
 import '../build/android_sms_code_bridge.dart';
 import '../generators/backend_generator.dart' show dvServerOptions;
 import '../build/web_renderer.dart';
@@ -1404,6 +1405,7 @@ class BuildCommand extends Command<void> {
       _writeAndroidCaptureBridge(_projectRoot);
       _writeAndroidMedia(_projectRoot);
       _writeAndroidSmsCode(_projectRoot);
+      _writeAndroidBiometrics(_projectRoot);
       // A target riding on this pipeline may leave a step out; what an
       // earlier build wrote for it then comes back out of the shared project.
       final Map<DVPlatformStep, String> leftOut =
@@ -3193,6 +3195,25 @@ class BuildCommand extends Command<void> {
     }
   }
 
+  /// The fingerprint or face prompt on Android: the DartvelBiometrics bridge
+  /// behind DV.Platform.biometrics.authenticate(), for code that uses
+  /// biometrics or a pubspec that declares the permission (the rule that
+  /// declares USE_BIOMETRIC). Removed again when that stops being true.
+  void _writeAndroidBiometrics(String root) {
+    final bool wanted = dvAndroidBiometricBridgeWanted(
+      sources: _libSources(root),
+      declared: dvAndroidRequestedPermissions(_dartvelSection(root)),
+    );
+    final File bridge = File(p.join(root, dvAndroidBiometricBridgePath));
+    if (wanted) {
+      bridge.parent.createSync(recursive: true);
+      bridge.writeAsStringSync(dvAndroidBiometricBridgeSource());
+      Logger.log('   Fingerprint or face: the platform BiometricPrompt bridge written.');
+    } else if (bridge.existsSync()) {
+      bridge.deleteSync();
+    }
+  }
+
   /// A texted code's field on Android: the SMS User Consent bridge, its
   /// Activity and the Play services library, for code that asks for a texted
   /// code (DVInputKind.smsCode, askForCode(sentBy: .sms)) unless
@@ -3294,9 +3315,7 @@ class BuildCommand extends Command<void> {
   /// from the Android manifest or the iOS Info.plist, in a marked block that
   /// comes back out when the declaration goes.
   void _writeAdMob(String root, String platform) {
-    final Object? ads = _dartvelSection(root)['ads'];
-    final DVAdMobSettings? admob =
-        ads is Map ? DVAdsSettings.fromConfig(ads).admob : null;
+    final DVAdMobSettings? admob = dvAdMobFromDartvel(_dartvelSection(root));
     final File target = File(platform == 'ios'
         ? p.join(root, 'ios', 'Runner', 'Info.plist')
         : p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
@@ -5306,7 +5325,14 @@ class BuildCommand extends Command<void> {
               deps.existsSync()
           ? dvDecodeCaptureDeps(deps.readAsStringSync())
           : null;
-      if (recorded != null && dvCaptureDepsHold(recorded, web, hashes: codeHashes)) {
+      // A stored capture with no page body (nothing drawn, or no h1) is a
+      // miss: an older build stored one bad read and replayed it on every
+      // rebuild as "unchanged, reused".
+      final bool whole = recorded != null && dvCaptureOutputsCacheable(outputs);
+      if (recorded != null && !whole) {
+        Logger.log('   Cached capture of $route has no page body; reading it again.');
+      }
+      if (recorded != null && whole && dvCaptureDepsHold(recorded, web, hashes: codeHashes)) {
         _placeCaptureOutputs(root, route, outputs);
         reused++;
       } else {
@@ -5340,7 +5366,13 @@ class BuildCommand extends Command<void> {
       if (cache.enabled && fresh.browserAvailable) {
         for (final String route in toCapture) {
           final Directory outputs = _collectCaptureOutputs(root, route);
-          if (outputs.listSync().isNotEmpty) {
+          // Only a whole capture is stored. A short one (still short after
+          // the retries) fails the gate and is read again next build.
+          final bool whole = dvCaptureOutputsCacheable(outputs);
+          if (outputs.listSync().isNotEmpty && !whole) {
+            Logger.log('   Not caching the capture of $route: it has no page body.');
+          }
+          if (outputs.listSync().isNotEmpty && whole) {
             File(p.join(outputs.path, 'deps.json')).writeAsStringSync(
                 dvEncodeCaptureDeps(dvAppCodeHashes(
                     web, fresh.appCode[route] ?? const <String>{})));

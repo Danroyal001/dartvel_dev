@@ -166,7 +166,7 @@ Widget _docsNativeAccessPage(BuildContext context) => const DocsArticle(
                 <String>['share', 'Partial', 'Android, web; iOS built but not yet run on an iPhone'],
                 <String>['apps', 'Partial', 'Android (list, icon, open, settings, uninstall, close an app (Android 13 and earlier; later versions let an app stop only itself) or force stop it through the opt-in accessibility service, ask to be the home app, the default app for calls, texts, links and the camera); dartvel.android.launcher makes a home-screen app over the wallpaper, on phones and Android TV, that hears Home and Recents, reads other apps\' shortcuts, hears installs as they happen, pulls the notification shade down, opens the wallpaper picker and Settings pages; dartvel.android.recentsService adds an opt-in service that shows the app\'s own Recents for the Recents button and can lock the screen; dartvel.android.notificationBadges counts notifications per app for badges'],
                 <String>['sensors', 'Partial', 'Android, some web; iOS built but not yet run on an iPhone'],
-                <String>['biometrics', 'Partial', 'web; canAuthenticate on Android; iOS (Face ID, Touch ID) built but not yet run on an iPhone'],
+                <String>['biometrics', 'Partial', 'web; Android (the system fingerprint or face prompt, weak biometrics so a Samsung face counts; not yet run on a phone with one enrolled); iOS (Face ID, Touch ID) built but not yet run on an iPhone. A prompt that does not pass throws DVBiometricException saying why: cancelled, none enrolled, unavailable, locked out, not recognised'],
                 <String>['deepLinks', 'Stub', 'all'],
                 <String>['haptics', 'Partial', 'Android, iOS, web'],
                 <String>['contacts', 'Partial', 'Android; iOS built but not yet run on an iPhone'],
@@ -267,7 +267,7 @@ Widget _docsNativeAccessPage(BuildContext context) => const DocsArticle(
               rows: <List<String>>[
                 <String>['CAMERA', 'A camera box or recordVideo(...) in your code'],
                 <String>['RECORD_AUDIO', 'Your code can record video: recordVideo(...), or a camera box with the standard controls, which have a record button. A box with controls: .photo or .none does not get it'],
-                <String>['USE_BIOMETRIC', 'Your code uses DV.Biometrics. Without it, canAuthenticate() answers false'],
+                <String>['USE_BIOMETRIC', 'Your code uses DV.Platform.biometrics (or DV.Biometrics). Without it, canAuthenticate() answers false'],
                 <String>['INTERNET', 'A video or audio box, or the release build\'s own setting'],
                 <String>['FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, WAKE_LOCK', 'A player asks to keep playing in the background: background: DVBackgroundPlayback.audio, or a DVMediaSession. A short sound in the foreground gets none of them'],
                 <String>['VIBRATE', 'Always. Haptics works on every build, and Android grants it without asking'],
@@ -314,8 +314,6 @@ Widget _docsNativeAccessPage(BuildContext context) => const DocsArticle(
             Bullets(<String>[
               '`nfc.readTag` needs Android `Activity` dispatch or iOS '
               'CoreNFC entitlement.',
-              '`biometrics.authenticate` on Android needs a small Java '
-              'shim for its callback.',
               '`bluetooth.isEnabled` needs runtime-granted permission '
               'since API 31.',
               'Additional media/capture bindings requiring `Activity` '

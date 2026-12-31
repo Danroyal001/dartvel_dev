@@ -1288,9 +1288,15 @@ final RegExp _codeComment = RegExp(r'//[^\n]*|/\*[\s\S]*?\*/');
 final RegExp _biometricsFacade =
     RegExp(r'\bDVBiometrics\s+get\s+Biometrics\s*=>[^;]*;');
 
-/// A use: `DV.Biometrics`, the `DVBiometrics` class itself, or the binding
-/// name called directly through the native bridge.
+/// A use: `DV.Platform.biometrics`, `DV.Biometrics` (deprecated for the
+/// first), the `DVBiometrics` class itself, or the binding name called
+/// directly through the native bridge.
+///
+/// `DV.Platform.biometrics` was missing until 31 Dec 2026, so Dartvel
+/// Authenticator, which uses it, built without USE_BIOMETRIC from 3.50.11:
+/// canAuthenticate() answered false and its fingerprint unlock vanished.
 final RegExp _biometricsUse = RegExp(
+  r'\bDV\s*\.\s*Platform\s*\.\s*biometrics\b|'
   r'\bDV\s*\.\s*Biometrics\b|\bDVBiometrics\b|'
   r'''['"]biometrics\.(?:canAuthenticate|authenticate)['"]''',
 );

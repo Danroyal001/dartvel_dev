@@ -253,11 +253,7 @@ pub fn export<'a>(analysis: &TypeFlowAnalysis<'a>, oracle: &NativeCodeOracle, co
     let mut wanted = |n: Node<'a>| -> bool {
         match n {
             Node::Expression(e) => {
-                let id = NodeId::expression(e);
-                analysis.callSite(id).is_some()
-                    || analysis.explicitCast(id).is_some()
-                    || analysis.isTest(id).is_some()
-                    || analysis.nullTest(id).is_some()
+                analysis.hasAnswerFor(NodeId::expression(e))
                     || matches!(e, Expression::FunctionExpression { .. })
             }
             Node::Initializer(i) => analysis.callSite(NodeId(i as *const Initializer as usize)).is_some(),
@@ -481,7 +477,10 @@ fn internString(strings: &HashMap<&[u8], StrId>, s: &str) -> Result<StrId, Strin
 }
 
 /// Gives the nodes [plan] lists their keys, carried in their offsets.
-pub fn applyKeys(component: &mut Component, plan: &KeyPlan) {
+/// Returns the keyed variables by key (what `resolveVariables` would
+/// find in the tree afterwards), found in the same walk.
+pub fn applyKeys(component: &mut Component, plan: &KeyPlan) -> HashMap<NodeKey, VarId> {
+    let mut varByKey: HashMap<NodeKey, VarId> = HashMap::default();
     component.constants.extend(plan.newConstants.iter().cloned());
     forEachNodeMut(component, &mut |n| {
         let Some(addr) = addressMut(n) else { return };
@@ -490,7 +489,10 @@ pub fn applyKeys(component: &mut Component, plan: &KeyPlan) {
         match n {
             NodeMut::Expression(e) => *expressionFileOffsetMut(e) = carried as Offset,
             NodeMut::Initializer(i) => *initializerFileOffsetMut(i) = carried as Offset,
-            NodeMut::Variable(v) => v.fileOffset = carried as Offset,
+            NodeMut::Variable(v) => {
+                v.fileOffset = carried as Offset;
+                varByKey.insert(key, v.id);
+            }
             NodeMut::Statement(s) => {
                 if let Some(o) = statementFileOffsetMut(s) {
                     *o = carried as Offset
@@ -499,6 +501,7 @@ pub fn applyKeys(component: &mut Component, plan: &KeyPlan) {
             _ => {}
         }
     });
+    varByKey
 }
 
 /// Every node of [component] under a member, with the member's reference

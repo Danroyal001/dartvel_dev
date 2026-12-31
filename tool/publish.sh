@@ -45,6 +45,8 @@ PUB_PACKAGES=(
   dartvel_blog
   dartvel_comments
   dartvel_contact
+  dartvel_adbirt
+  dartvel_google_ads
   dartvel_gallery
 )
 
@@ -222,7 +224,7 @@ echo "── dry run ───────────────────�
 # generated here, from the release's own CLI, before the dry run reads it;
 # the module's .pubignore keeps lib/dartvel_client/ in the archive.
 for p in "${PUB_TODO[@]}"; do
-  if [[ -f "$(pub_dir "$p")/.pubignore" ]]; then
+  if [[ "$(pub_dir "$p")" == modules/* && -f "$(pub_dir "$p")/.pubignore" ]]; then
     (cd "$(pub_dir "$p")" && dart pub get >/dev/null && dart run dartvel_cli:dartvel routes >/dev/null) \
       || fail "$p: its client could not be generated"
   fi

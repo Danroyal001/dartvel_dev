@@ -192,6 +192,15 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
             DocsText('A _layout.dart wraps every page in its folder and below. '
                 'It extends DartvelLayout and places child.'),
             DocsCode('routing-layout'),
+            DocsSubheading('Put your copyright line in the footer'),
+            DocsText('DVCopyrightLink draws "© <year> <holder>" as a real link: an '
+                'anchor in the server-rendered page that Tab reaches, with a '
+                'tooltip and a name a screen reader reads. Its holder, address '
+                'and name come from dartvel.copyright in pubspec.yaml, which the '
+                'build turns into DartvelConfig.copyrightHolder, copyrightUrl '
+                'and copyrightLabel. With no block it names the app and links '
+                'to its home page. A web address opens in the same tab.'),
+            DocsYaml('yaml-copyright'),
             DocsSubheading('Nest a layout in a folder'),
             DocsCode('routing-nested-layout'),
             DocsText('A page under /blog is wrapped by the root layout first, '

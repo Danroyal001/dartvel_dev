@@ -112,6 +112,39 @@ const String _handoverScript = '(function(){'
     'q.push(t.getAttribute("aria-label")||t.textContent.trim())}'
     'd.addEventListener("click",press,true);'
     'd.addEventListener("keydown",press,true);'
+    // A key pressed on the page before the app has taken over -- an arrow or
+    // Escape on a deep link to a gallery photo -- is pressed in the app once
+    // it is there, in order, as an early click is. Held back from the app's
+    // own listener meanwhile (it listens on the window too, and is added
+    // after this), so a key is never handled twice. What the document does
+    // with a key stays the document's and is not pressed again: typing in a
+    // field (a screen reader's too), Tab, Enter or Space on a link or a
+    // button, a key with an IME, and a key that scrolled the page.
+    'var kq=[],kd={},'
+    'K="input,textarea,select,[contenteditable],a[href],button,[role=button],[role=link],summary";'
+    'function where(){var s=d.scrollingElement,b=d.querySelector(".dv-fallback");'
+    'return[s?s.scrollTop:0,s?s.scrollLeft:0,b?b.scrollTop:0,b?b.scrollLeft:0].join()}'
+    'function early(e){'
+    'if(h.hasAttribute("data-dv-app")||!e.isTrusted||e.isComposing||e.key=="Tab"||e.key=="Process")return;'
+    'var t=e.target;'
+    'if(t&&t.closest&&t.closest(K))return;'
+    'if(e.type=="keyup"){var p=kd[e.code];if(!p)return;delete kd[e.code];'
+    'kq.push({e:e,p:p});e.stopImmediatePropagation();return}'
+    'var k={e:e,before:where()};k.p=k;kq.push(k);kd[e.code]=k;'
+    'e.stopImmediatePropagation();'
+    'requestAnimationFrame(function(){requestAnimationFrame(function(){'
+    'if(where()!=k.before)k.drop=true})})}'
+    'addEventListener("keydown",early,true);'
+    'addEventListener("keyup",early,true);'
+    'function keys(){'
+    'var t=d.activeElement||d.body;'
+    'kq.splice(0).forEach(function(k){'
+    'if(k.p.drop)return;var e=k.e,'
+    'r=new KeyboardEvent(e.type,{key:e.key,code:e.code,location:e.location,repeat:e.repeat,'
+    'ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,altKey:e.altKey,metaKey:e.metaKey,bubbles:true,cancelable:true});'
+    'Object.defineProperty(r,"keyCode",{value:e.keyCode});'
+    'Object.defineProperty(r,"which",{value:e.which});'
+    '(t&&t.dispatchEvent?t:d.body).dispatchEvent(r)})}'
     // The app's first frame focuses its view or a node of its semantics tree
     // (the engine moves the keyboard there when the first route takes focus)
     // while the document still covers it, where no key types anything: the
@@ -139,7 +172,7 @@ const String _handoverScript = '(function(){'
     'd.addEventListener("mousedown",fade,true);'
     'd.addEventListener("click",fade,true);'
     'function replay(){'
-    'var n=Date.now();'
+    'var n=Date.now();keys();'
     'pq.splice(0).forEach(function(p){'
     'var e=d.elementFromPoint(p[0],p[1]);if(!e)return;'
     'if(e.matches("input,textarea,[contenteditable]"))e.focus();else e.click()});'

@@ -80,6 +80,7 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'dartvel add comments',
           'dartvel add contact',
           'dartvel add gallery',
+          'dartvel add google-ads',
         ]),
         Bullets(<String>[
           'Meta Pixel (DV.Modules.metaPixel): a page view per route and '
@@ -127,6 +128,18 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'it full-screen at its own address: arrow keys or a swipe for '
               'the next and previous photo, Escape to go back. Drag the '
               'photos into order in Studio\'s Data screen.',
+          'Google ads (DV.Modules.googleAds): AdSense on the web and '
+              'web-server builds, AdMob on Android and iOS, after the '
+              'visitor\'s choice, on the same DV.Ads rules: the slot keeps its '
+              'height from the first frame and nothing loads before a choice. '
+              'GoogleAdSlot(fallback: ...) draws another source where Google '
+              'cannot show an ad: desktop, embedded, or a view Google has no '
+              'ad for. testMode uses Google\'s sample IDs, so testing never '
+              'asks for a real ad.',
+          'Ads off: DV.Modules.googleAds.adsOff and DV.Ads.adsOff are one '
+              'switch, kept on the device, and the SigmaDev SSP ads module '
+              'reads it too. Turn it on for a paying member and every slot '
+              'takes no space and asks for nothing.',
         ]),
         DocsShell(<String>[
           '# pubspec.yaml',
@@ -769,7 +782,9 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'server leaves it out while the module is off, so readers '
               'without scripts and crawlers never see a dead link. The cards '
               'after it are already where the app draws them, so nothing '
-              'moves when the app takes over.',
+              'moves when the app takes over. That holds with several '
+              'modules off at once too: the build reads the page with each '
+              'set of them off.',
           '`dartvel.module.start` runs on the server too, so it may not use '
               'Flutter; put menu links and cards in `ui`.',
         ]),

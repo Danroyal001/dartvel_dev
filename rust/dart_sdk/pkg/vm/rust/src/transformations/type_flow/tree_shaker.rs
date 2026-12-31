@@ -206,13 +206,32 @@ pub fn treeShakeComponent(component: &mut Component, results: &dyn AnalysisResul
 /// [treeShakeComponent], also returning `treeShakeConstant` (with its cache)
 /// and the component as it was before the shaker, for step final.
 pub fn treeShakeComponentKeeping(component: &mut Component, results: &dyn AnalysisResults) -> (FieldMorpher, ConstantShaker, Component) {
-    let mut clock = super::stage::PhaseClock::new();
-    let snapshot = Component {
+    let snapshot = snapshotOf(component);
+    let index = NodeIndex::new(&snapshot);
+    let coreTypes = CoreTypes::new(&index);
+    let hierarchy = ClassHierarchy::new(&index, &coreTypes);
+    let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
+    let (fieldMorpher, constants) = treeShakeWith(component, results, &index, &typeEnvironment);
+    drop(typeEnvironment);
+    drop(hierarchy);
+    drop(coreTypes);
+    drop(index);
+    (fieldMorpher, constants, snapshot)
+}
+
+/// The component as it is before the tree shaker (what its and step
+/// final's type questions see). Bodies are not copied whole: those
+/// questions ask a member's signature, its variables' declared types and
+/// the type parameters of the functions inside it, never its code, so each
+/// body becomes a block declaring those (see [slimBody]). A full copy was
+/// a second tree as large as the component.
+pub fn snapshotOf(component: &Component) -> Component {
+    Component {
         strings: component.strings.clone(),
         names: component.names.clone(),
         uris: component.uris.clone(),
         constants: component.constants.clone(),
-        libraries: component.libraries.clone(),
+        libraries: component.libraries.iter().map(slimLibrary).collect(),
         mainMethod: component.mainMethod,
         nextVar: component.nextVar,
         nextTypeParam: component.nextTypeParam,
@@ -220,16 +239,153 @@ pub fn treeShakeComponentKeeping(component: &mut Component, results: &dyn Analys
         nextLabel: component.nextLabel,
         nextSwitchCase: component.nextSwitchCase,
         ..Component::default()
-    };
-    let index = NodeIndex::new(&snapshot);
-    let coreTypes = CoreTypes::new(&index);
-    let hierarchy = ClassHierarchy::new(&index, &coreTypes);
-    let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
+    }
+}
+
+/// [library], copied with its procedures' and constructors' bodies slimmed
+/// (one library at a time, so the whole tree is never copied at once).
+/// The full bodies are never copied: each member is built from its parts,
+/// the plain fields copied (`..*x` takes only `Copy` fields).
+fn slimLibrary(library: &Library) -> Library {
+    fn function(f: &FunctionNode) -> FunctionNode {
+        FunctionNode {
+            typeParameters: f.typeParameters.clone(),
+            thisVariable: f.thisVariable.clone(),
+            positionalParameters: f.positionalParameters.clone(),
+            namedParameters: f.namedParameters.clone(),
+            returnType: f.returnType.clone(),
+            emittedValueType: f.emittedValueType.clone(),
+            redirectingFactoryTarget: f.redirectingFactoryTarget.clone(),
+            body: f.body.as_ref().map(|b| Box::new(slimBody(b))),
+            scope: f.scope.clone(),
+            capturedContexts: f.capturedContexts.clone(),
+            lazyBody: f.lazyBody.clone(),
+            ..*f
+        }
+    }
+    fn procedure(p: &Procedure) -> Procedure {
+        Procedure {
+            annotations: p.annotations.clone(),
+            signatureType: p.signatureType.clone(),
+            function: function(&p.function),
+            ..*p
+        }
+    }
+    fn constructor(k: &Constructor) -> Constructor {
+        Constructor {
+            annotations: k.annotations.clone(),
+            function: function(&k.function),
+            initializers: k.initializers.clone(),
+            ..*k
+        }
+    }
+    Library {
+        problemsAsJson: library.problemsAsJson.clone(),
+        annotations: library.annotations.clone(),
+        dependencies: library.dependencies.clone(),
+        additionalExports: library.additionalExports.clone(),
+        parts: library.parts.clone(),
+        typedefs: library.typedefs.clone(),
+        classes: library
+            .classes
+            .iter()
+            .map(|c| Class {
+                annotations: c.annotations.clone(),
+                typeParameters: c.typeParameters.clone(),
+                supertype: c.supertype.clone(),
+                mixedInType: c.mixedInType.clone(),
+                implementedTypes: c.implementedTypes.clone(),
+                fields: c.fields.clone(),
+                constructors: c.constructors.iter().map(constructor).collect(),
+                procedures: c.procedures.iter().map(procedure).collect(),
+                ..*c
+            })
+            .collect(),
+        extensions: library.extensions.clone(),
+        extensionTypeDeclarations: library
+            .extensionTypeDeclarations
+            .iter()
+            .map(|e| ExtensionTypeDeclaration {
+                annotations: e.annotations.clone(),
+                typeParameters: e.typeParameters.clone(),
+                declaredRepresentationType: e.declaredRepresentationType.clone(),
+                implements: e.implements.clone(),
+                procedures: e.procedures.iter().map(procedure).collect(),
+                memberDescriptors: e.memberDescriptors.clone(),
+                ..*e
+            })
+            .collect(),
+        fields: library.fields.clone(),
+        procedures: library.procedures.iter().map(procedure).collect(),
+        ..*library
+    }
+}
+
+/// A block that declares what [body] declares: each variable (without its
+/// initializer) and, for each function inside it, a function expression
+/// with that function's type parameters and return type.
+fn slimBody(body: &Statement) -> Statement {
+    let mut statements = Vec::new();
+    kernel::visitor::visitDescendants(kernel::visitor::Node::Statement(body), &mut |n| match n {
+        kernel::visitor::Node::Variable(v) => {
+            let variable = Variable {
+                id: v.id,
+                kind: v.kind,
+                fileOffset: v.fileOffset,
+                fileEqualsOffset: v.fileEqualsOffset,
+                annotations: Vec::new(),
+                flags: v.flags,
+                name: v.name,
+                r#type: v.r#type.clone(),
+                initializer: None,
+            };
+            statements.push(Statement::VariableStatement {
+                fileOffset: noOffset,
+                declaration: VariableDeclaration { fileOffset: noOffset, capturedContexts: None, variable: Box::new(variable) },
+            });
+        }
+        kernel::visitor::Node::Expression(Expression::FunctionExpression { id, function: f, .. })
+        | kernel::visitor::Node::Statement(Statement::FunctionDeclaration { id, function: f, .. }) => {
+            let function = FunctionNode {
+                fileOffset: f.fileOffset,
+                fileEndOffset: f.fileEndOffset,
+                asyncMarker: f.asyncMarker,
+                dartAsyncMarker: f.dartAsyncMarker,
+                typeParameters: f.typeParameters.clone(),
+                thisVariable: None,
+                requiredParameterCount: 0,
+                positionalParameters: Vec::new(),
+                namedParameters: Vec::new(),
+                returnType: f.returnType.clone(),
+                emittedValueType: f.emittedValueType.clone(),
+                redirectingFactoryTarget: None,
+                body: None,
+                scope: None,
+                capturedContexts: None,
+                lazyBody: LazyBody::Eager,
+            };
+            statements.push(Statement::Expression(Box::new(Expression::FunctionExpression { fileOffset: noOffset, id: *id, function: Box::new(function) })));
+        }
+        _ => {}
+    });
+    Statement::Block { fileOffset: noOffset, fileEndOffset: noOffset, statements, scope: None }
+}
+
+
+/// The tree shaker on [component], asking [index] (over the component's
+/// [snapshotOf]) and [typeEnvironment] its type questions.
+pub fn treeShakeWith<'s>(
+    component: &mut Component,
+    results: &dyn AnalysisResults,
+    index: &'s NodeIndex<'s>,
+    typeEnvironment: &'s TypeEnvironment<'s>,
+) -> (FieldMorpher, ConstantShaker) {
+    let mut clock = super::stage::PhaseClock::new();
     let snap = Snapshot {
-        index: &index,
-        typeEnvironment: &typeEnvironment,
-        unsafeCast: getMember(&index, "dart:_internal", None, "unsafeCast").expect("dart:_internal::unsafeCast"),
-        finalizableClass: getClass(&index, "dart:ffi", "Finalizable"),
+        index,
+        typeEnvironment,
+        unsafeCast: getMember(index, "dart:_internal", None, "unsafeCast").expect("dart:_internal::unsafeCast"),
+        finalizableClass: getClass(index, "dart:ffi", "Finalizable"),
     };
     clock.mark("tree shaker: snapshot");
     let mut shaker = TreeShaker::new(component, results, snap);
@@ -246,12 +402,7 @@ pub fn treeShakeComponentKeeping(component: &mut Component, results: &dyn Analys
     let mut constants = std::mem::take(&mut shaker.constants);
     constants.identities = identities;
     let fieldMorpher = std::mem::take(&mut shaker.fieldMorpher);
-    drop(shaker);
-    drop(typeEnvironment);
-    drop(hierarchy);
-    drop(coreTypes);
-    drop(index);
-    (fieldMorpher, constants, snapshot)
+    (fieldMorpher, constants)
 }
 
 fn keyOf(offset: Offset) -> Option<NodeKey> {

@@ -12,6 +12,9 @@
 /// later.
 library dartvel_cli.build.capture_completeness;
 
+import 'dart:convert';
+import 'dart:io';
+
 /// What a capture run managed, and whether there was a browser for it.
 ///
 /// The count alone could not tell a machine under load from a machine with no
@@ -141,3 +144,116 @@ List<String> dvRoutesToCapture({
       for (final String route in routes)
         if (!guarded.contains(route)) route,
     ];
+
+/// One read of one route: the tree the capture walked, and the levels of the
+/// headings that were on the page with no text (which the tree leaves out).
+class DVCaptureAttempt {
+  const DVCaptureAttempt({
+    required this.tree,
+    this.emptyHeadingLevels = const <int>[],
+  });
+
+  /// The semantics tree as JSON, `[]` when nothing was drawn.
+  final String tree;
+
+  /// From `dvEmptyHeadingsScript`.
+  final List<int> emptyHeadingLevels;
+}
+
+/// Whether a read of a route came back short: nothing drawn, or no level 1
+/// heading anywhere in what was.
+///
+/// A missing h1 is the signal because it is the page's own: the shell (the
+/// header, the footer, the docs sidebar) draws first and from the first
+/// chunk, and the page's heading arrives with the page. A read that caught
+/// the shell and not the page has no h1, and that is exactly what the
+/// accessibility gate fails a build on. An h1 that was there with no text is
+/// not short: its text is data the capture had no backend for, and reading
+/// again draws the same empty heading.
+bool dvCaptureLooksIncomplete(DVCaptureAttempt attempt) {
+  if (attempt.emptyHeadingLevels.contains(1)) return false;
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(attempt.tree);
+  } on FormatException {
+    return true;
+  }
+  if (decoded is! List || decoded.isEmpty) return true;
+  bool hasLevelOne(Object? node) {
+    if (node is! Map) return false;
+    final Object? level = node['level'];
+    if (level is num && level.toInt() == 1) return true;
+    final Object? children = node['children'];
+    return children is List && children.any(hasLevelOne);
+  }
+
+  return !decoded.any(hasLevelOne);
+}
+
+/// How many more times a route that came back short is read.
+const int dvCaptureRetries = 2;
+
+/// Reads [route] with [capture], and reads it again, up to [retries] more
+/// times, while what came back [dvCaptureLooksIncomplete]. [capture] is told
+/// which attempt it is (0 first), so a retry can start from a fresh page and
+/// wait longer. Each retry is said through [log], naming the route.
+///
+/// Returns the last read. A route still short after the retries is returned
+/// as it is: the capture count and the accessibility gate judge it exactly as
+/// they would have, so a route that never draws still fails the build.
+Future<DVCaptureAttempt> dvCaptureWithRetries(
+  String route,
+  Future<DVCaptureAttempt> Function(int attempt) capture, {
+  required void Function(String line) log,
+  int retries = dvCaptureRetries,
+}) async {
+  DVCaptureAttempt result = await capture(0);
+  for (int attempt = 1;
+      attempt <= retries && dvCaptureLooksIncomplete(result);
+      attempt++) {
+    final String what = result.tree.trim() == '[]'
+        ? 'nothing drawn'
+        : 'no level 1 heading';
+    log('   Capture of $route came back short ($what); reading it again '
+        '(retry $attempt of $retries, fresh page, longer wait).');
+    result = await capture(attempt);
+  }
+  if (retries > 0 && dvCaptureLooksIncomplete(result)) {
+    log('   Capture of $route is still short after $retries retries; the '
+        'gate judges it as it is.');
+  }
+  return result;
+}
+
+/// Whether a route's capture, as the build cache holds it ([outputs]: the
+/// `tree.json` and `context.json` the build stores per route), is whole
+/// enough to store or to reuse.
+///
+/// A short capture (nothing drawn, or no level 1 heading:
+/// [dvCaptureLooksIncomplete]) is never stored, and one already stored is
+/// read as a miss. Before this, one bad read of a loaded machine (a page's
+/// header and footer, no body) was stored and replayed on every rebuild as
+/// "unchanged, reused", and no number of reruns read the page again.
+bool dvCaptureOutputsCacheable(Directory outputs) {
+  final File tree = File('${outputs.path}/tree.json');
+  if (!tree.existsSync()) return false;
+  List<int> emptyHeadings = const <int>[];
+  final File context = File('${outputs.path}/context.json');
+  if (context.existsSync()) {
+    try {
+      final Object? decoded = jsonDecode(context.readAsStringSync());
+      if (decoded is Map) {
+        final Object? levels = decoded['emptyHeadingLevels'];
+        if (levels is List) {
+          emptyHeadings = <int>[for (final Object? level in levels) if (level is int) level];
+        }
+      }
+    } on FormatException {
+      // A context that cannot be read says nothing about the tree.
+    }
+  }
+  return !dvCaptureLooksIncomplete(DVCaptureAttempt(
+    tree: tree.readAsStringSync(),
+    emptyHeadingLevels: emptyHeadings,
+  ));
+}

@@ -63,6 +63,11 @@ Widget _docsSsrFirstPage(BuildContext context) => const DocsArticle(
               'and colours, over a layer that draws surfaces, borders, '
               'shadows, images and icons. Between two captured widths '
               'each box moves in a straight line.',
+          'A picture your app chooses by theme is written with both '
+              'versions, so a dark screen shows the dark one from the '
+              'first paint. A resized picture lists every size it comes '
+              'in, so each screen downloads the size it shows, the same '
+              'file the app uses once it takes over.',
           'Only what your app scrolls scrolls. A header, a bottom bar or a '
               'side rail that your layout keeps outside the page area stays '
               'fixed, and the page scrolls under it and ends above the bar, '
@@ -96,7 +101,10 @@ Widget _docsSsrFirstPage(BuildContext context) => const DocsArticle(
               'waits.',
           'A button pressed early shows it is busy. The press is made on '
               'the app\'s button of the same name once the app is there. A '
-              'link pressed early is a normal navigation to that page.',
+              'link pressed early is a normal navigation to that page. A key '
+              'pressed early, such as an arrow key on a photo, is pressed in '
+              'the app once it is there, in order. Typing in a field, Tab and a '
+              'key that scrolled the page are left to the page.',
           'Nothing pressed during the 200 ms fade is dropped. A text '
               'selection in progress holds the handover until it ends, for '
               'at most 10 seconds.',

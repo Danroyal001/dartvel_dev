@@ -38,6 +38,7 @@ import '../device_runtime.dart';
 import '../file_bindings.dart';
 import 'android_apps_jni.dart';
 import 'android_background.dart';
+import 'android_biometric_jni.dart';
 import 'android_capabilities.dart';
 import 'android_capture_jni.dart';
 import 'android_device.dart';
@@ -287,12 +288,17 @@ class DVAndroidBindings {
     );
 
     // BiometricManager is a system service like the clipboard, which is what
-    // this file was previously recorded as unable to reach. The prompt is
-    // the part that is genuinely blocked: its result arrives at an abstract
-    // callback class, and jnigen implements interfaces.
+    // this file was previously recorded as unable to reach.
     DVNativeBridge.register(
       'biometrics.canAuthenticate',
       (Object? _) => DVAndroidBiometrics.canAuthenticate(context),
+    );
+    // The prompt answers to an abstract callback class jnigen cannot
+    // subclass, so the DartvelBiometrics class the build writes holds the
+    // answer and this polls it (android_biometric_jni.dart).
+    DVNativeBridge.register(
+      'biometrics.authenticate',
+      DVAndroidBiometricPrompt.authenticate,
     );
 
     DVNativeBridge.register('notifications.sendLocal', (Object? arguments) {

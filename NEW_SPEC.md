@@ -589,7 +589,14 @@ The table is the contract. Each row says which entries a target has, what
   had scrolled (the find runtime then scrolls the app there), moves focus
   off it, fades it out over 200 ms (none with reduced motion) and marks
   `<html data-dv-app>`, which puts it back in the clipped box for find,
-  crawlers and print. On by default since 3.47.11; with it off every page is byte for
+  crawlers and print. A picture of the layer the app draws differently in a
+  dark scheme is a `<picture>` whose `<source media="(prefers-color-scheme:dark)">`
+  carries the dark one (never a CSS `content` swap on the image, which fetched
+  the light one first); a picture drawn from an
+  image variant lists its copies (`set` in the paint snapshot) as `srcset`,
+  from the copy the narrowest screen needs to the one a 3x screen needs at
+  its widest box, with a `sizes` that follows its box at every width. A
+  row's picture, filled per request, stays one plain image. On by default since 3.47.11; with it off every page is byte for
   byte what it was.
   Its fields are real inputs over the boxes the app paints for them, typable
   from the first paint. Just before the app says it has drawn, it carries
@@ -633,7 +640,13 @@ The table is the contract. Each row says which entries a target has, what
   the fade: links navigate, buttons queue, any other press is replayed on the
   element at that point (the app's semantics node) after `data-dv-app`; keys
   typed while focus is between the document field and the app's text input
-  are typed into the app's field.
+  are typed into the app's field. A key pressed on the page itself before the
+  handover (an arrow or Escape on a deep link to a gallery photo) is held back
+  from the app and pressed in it, in order, once `data-dv-app` is set, down
+  and up; a key still held then comes up in the app. What the document did
+  with a key is not done twice: typing in its fields, Tab, Enter or Space on
+  its links and buttons, a key with an IME, and a key that scrolled it are
+  not replayed.
 - **The time of day on a server-rendered page (`DVClock`).** The document is
   a build-time capture, so a page that read `DateTime.now()` served the
   build's hour while the visitor's app drew its own, and the two disagreed at
@@ -7641,6 +7654,35 @@ Tool generation:
   `pubspec.yaml` to expose backend functions as tools. Add `@DVAIHidden()` to
   a backend function that must remain private under that mode.
 
+Reasoning and extra request fields:
+- `DVAIReasoning` is a typed, provider-neutral setting: `.off()`,
+  `.effort(DVAIReasoningEffort.low | medium | high)` and `.maxTokens(n)`
+  (`n > 0`, refused with `ArgumentError` before anything is sent). It is set on
+  an HTTP adapter (`reasoning:`) and overridden per call (`chat`,
+  `structuredOutput`, `DVAIAgentRequest`, and `DV.AI.chat`/`structuredOutput`,
+  which pass it to the configured adapter). A call's setting wins.
+- Each adapter maps it to the provider's real field: OpenRouter
+  `reasoning: {enabled: false | effort | max_tokens}`; OpenAI
+  `reasoning_effort` (`none` for off); Anthropic `thinking: {type: disabled}`,
+  `output_config.effort`, `thinking: {type: enabled, budget_tokens}`; Gemini
+  `generationConfig.thinkingConfig` (`thinkingBudget: 0` for off,
+  `thinkingLevel`, `thinkingBudget`); Ollama `think` (`false` or the level).
+  Where a provider has no such control (a token budget on OpenAI and Ollama,
+  anything on `LocalDVAIAdapter` or a custom adapter) the setting is not sent.
+  A model that refuses a value answers with an error, surfaced as
+  `DVAIProviderException`; there is no silent fallback.
+- The default is no setting: nothing is sent, the model's own default applies,
+  and existing applications behave as before. Docs point out that `off()` is
+  the cheap choice for translation and plain text work (measured 6 to 10 times
+  cheaper on `deepseek/deepseek-v4.1-flash`, where default reasoning was 2,537
+  of 2,765 output tokens).
+- `extraBody` (a typed `DVJsonObject`, never an untyped map) on the adapter
+  and per call adds provider fields Dartvel does not model yet. It only fills
+  in: a field the adapter sets (model, messages, token limit, tools,
+  structured-output format, the typed reasoning field) is never replaced, and
+  nested objects merge key by key. A call's `extraBody` wins over the
+  adapter's.
+
 ## A tool that spends money asks first
 
 A tool may declare that it needs confirmation before it runs:
@@ -8903,7 +8945,10 @@ dartvel:
   loads the script on every page once the visitor has chosen.
 - On Android and iOS the build writes the AdMob app ID into the manifest and
   Info.plist in a marked block, and takes it out when the declaration goes.
-  The banner is drawn by the builder `DV.Ads.useAdMobBanner` installs.
+  The banner is drawn by the Google Mobile Ads SDK, which the
+  `dartvel_google_ads` module links as a dependency (Flutter registers it
+  when it generates the native projects; no native folder is edited), or by
+  a builder an application installs with `DV.Ads.useAdMobBanner`.
 - `DV.Ads.choose(personalised:)` records the choice into the consent
   category, or, where the application asks with a banner of its own and
   declares no category, keeps it on the device for twelve months.
@@ -8911,6 +8956,32 @@ dartvel:
   every slot). `DV.Ads.useConsent(listenable)` takes the choice from a
   Google-certified consent tool instead, which Google requires for
   personalised ads in the EEA, the UK and Switzerland.
+- One "ads off" switch, `DVAdsOff` (`DV.Ads.adsOff`), covers every ad
+  source: `DVAdSlot`, the `dartvel_google_ads` module
+  (`DV.Modules.googleAds.adsOff`) and the `dartvel_adbirt` module
+  (`DV.Modules.adbirt.adsOff`) read the same value. An application turns it
+  on for a paying member; it is kept on the device, and while it is on a slot
+  takes no space and nothing is asked for. A choice made before the device
+  store is attached is kept, never dropped.
+- `DVAdSlot(fallback:)` draws another source in the same reserved space
+  where Google cannot show an ad: a target with no Google carrier (desktop,
+  embedded, a web page with no AdSense slot), or a view Google reports no ad
+  for (AdSense's `data-ad-status="unfilled"`, the AdMob carrier's
+  `DVAdMobBannerRequest.onNoFill`). That is how a page chains Google then
+  Adbirt.
+- The same ads as first-party modules. `dartvel_google_ads`
+  (`dartvel add google-ads`, `GoogleAdSlot`) mounts AdSense and AdMob
+  settings (`GoogleAdsConfig`, the same `DVAdsSettings` a `dartvel.ads`
+  block gives, kept when the app starts with no such block) and a `testMode`
+  that keeps test ads in release builds (debug and profile builds always
+  ask for test ads: Google's sample IDs, `DVGoogleAdsTestIds`); the build
+  writes its AdMob app IDs as it does `dartvel.ads.admob`'s, Google's sample
+  app IDs for any it leaves out, since the SDK it links stops an app with
+  none. `dartvel_adbirt`
+  (`dartvel add adbirt`, `AdbirtSlot`) shows Adbirt ads through the SigmaDev
+  SSP on every target: the device asks the SSP, then Adbirt, shows Adbirt's
+  ad or a house ad, counts a view after one second half visible, and opens a
+  tap through the SSP.
 
 | Code | Meaning | Severity |
 |---|---|---|
@@ -15888,12 +15959,17 @@ painted piece inside it). `dvRenderRoutePage`, the one render path, leaves out
 what a switched-off module marked (`dvWithoutSwitchedOffModules`), on the
 web-server and in `dartvel dev --release`; a module the process never
 registered (the static `web` build) is not taken for off. The capture also reads each page again with each module that contributed to
-it switched off, one at a time (`__dartvelCapture.modulesOff`, the layout
-capture's `off`), and the SSR-first layout moves each piece to where the app
-draws it then, gated on `html[data-dv-off~=<id>]`, which `dvRenderRoutePage`
-writes for every registered module that is off. With two off, their moves add
-up (exact for a column, or a row of same-size cards). So switching a module off
-leaves no gap and no jump at the handover. Run again, it changes nothing. From a source checkout the modules
+it switched off, and with each set of them off together: every set when a page
+has up to four, each one and each pair past that (`__dartvelCapture.modulesOff`,
+the layout capture's `off`, keyed by the ids joined by a space). The SSR-first
+layout moves each piece to where the app draws it then, gated on
+`html[data-dv-off~=<id>]` for each id in the set, which `dvRenderRoutePage`
+writes for every registered module that is off. Each set adds only what the
+smaller sets inside it do not already add up to, so with any set that was
+read switched off, every piece is where the app draws it with exactly those
+modules off; more than two off on a page with five or more modules add up the
+pairs' moves. So switching modules off leaves no gap and no jump at the
+handover. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
 
 `dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`

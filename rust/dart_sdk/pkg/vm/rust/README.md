@@ -301,6 +301,9 @@ On a stub (first commit) the oracle passed 0 of 12.
 | `transformations/type_flow/rta.dart` | same | `RapidTypeAnalysis` whole (class infos, dispatch targets, the member and constant visitors, the work list), its classes in upstream's insertion order |
 | `transformations/type_flow/native_code.dart` | same | `PragmaEntryPointsVisitor` (as the list of listener calls it makes, in order), `NativeCodeOracle`, `UsedFieldsCollector`; declines (`Err`) where upstream throws, and when a declaration carries `@RecordUse` (record_use.dart) |
 | `modular/transformations/pragma.dart` | same | `ConstantPragmaAnnotationParser` for `VmTarget` |
+| `modular/transformations/call_site_annotator.dart` | same | `AnnotateWithStaticTypes` over the whole component; the marks come back by node, for the caller to put at the nodes' metadata positions |
+| `transformations/obfuscation_prohibitions_annotator.dart` | same | whole, without `--keep-class-names-implementing` (declined by the caller) |
+| `transformations/deferred_loading.dart`, `dominators.dart` | same paths | whole: the loading units, Lengauer and Tarjan's dominators without recursion |
 | `transformations/type_flow/signature_shaking.dart` | same | whole: `_Collect`, `_resolveUseDependencies`, `_Transform` (parameters moved, removed or made positional, arguments hoisted into lets and local initializers) |
 | `transformations/type_flow/table_selector_assigner.dart` | same | whole |
 | `transformations/type_flow/unboxing_info.dart` | same | whole; the type questions it asks the analysis are answered by `analysis_export.rs` while the analysis is alive |

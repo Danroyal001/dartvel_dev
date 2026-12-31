@@ -12,5 +12,6 @@ Widget? dvAdSenseUnit({
   required String slot,
   required bool nonPersonalised,
   required bool testMode,
+  VoidCallback? onUnfilled,
 }) =>
     null;

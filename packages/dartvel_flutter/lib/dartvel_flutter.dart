@@ -146,6 +146,10 @@ export 'package:dartvel_core/dartvel.dart'
     show
         // A typed route target, shared with the server.
         DVRouteTarget,
+        // Why a fingerprint or face prompt ended without a pass, thrown by
+        // DV.Platform.biometrics.authenticate().
+        DVBiometricException,
+        DVBiometricFailure,
         // Model queries and relationships: what a query returns and what an
         // application may name -- a reusable predicate is a function of
         // DVRow<Order>, a page is a DVPaginator<Order>.
@@ -307,6 +311,11 @@ export 'package:dartvel_core/dartvel.dart'
         DVAIHttpResponse,
         DVAIHttpSend,
         DVAIProviderException,
+        DVAIReasoning,
+        DVAIReasoningAtEffort,
+        DVAIReasoningBudget,
+        DVAIReasoningEffort,
+        DVAIReasoningOff,
         DVAIToolDefinition,
         DVAIToolEntry,
         DVAIToolHandler,
@@ -8421,8 +8430,18 @@ class DVBiometrics {
   const DVBiometrics();
   Future<bool> canAuthenticate() async =>
       DVNativeBridge.require<bool>('biometrics.canAuthenticate');
-  Future<bool> authenticate() async =>
-      DVNativeBridge.require<bool>('biometrics.authenticate');
+
+  /// Shows the platform's fingerprint or face prompt, titled [reason] where
+  /// the platform shows one (Android's title, iOS's localizedReason).
+  ///
+  /// True on a pass. A prompt that ends any other way throws
+  /// [DVBiometricException], whose [DVBiometricFailure] says why --
+  /// cancelled, nothing enrolled, sensor unavailable, locked out, not
+  /// recognised -- and whose message is a plain sentence to show.
+  Future<bool> authenticate({String? reason}) async =>
+      DVNativeBridge.require<bool>('biometrics.authenticate', <String, Object?>{
+        if (reason != null && reason.isNotEmpty) 'reason': reason,
+      });
 }
 
 class DVDeepLinks {
@@ -12940,14 +12959,47 @@ class DVAI {
     return _tools.call(name, input);
   }
 
-  Future<String> chat(String prompt, {String provider = 'gemini'}) =>
-      _configuredAdapter.chat(prompt, provider: provider);
+  /// [reasoning] and [extraBody] reach the configured adapter when it is one
+  /// of the HTTP adapters (`DVHttpAIAdapter`); another adapter ignores them.
+  Future<String> chat(
+    String prompt, {
+    String provider = 'gemini',
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) {
+    final DVAIAdapter adapter = _configuredAdapter;
+    if (adapter is DVHttpAIAdapter) {
+      return adapter.chat(
+        prompt,
+        provider: provider,
+        reasoning: reasoning,
+        extraBody: extraBody,
+      );
+    }
+    return adapter.chat(prompt, provider: provider);
+  }
+
   Future<List<double>> embed(String text) => _configuredAdapter.embed(text);
+
+  /// [reasoning] and [extraBody] reach the configured adapter when it is one
+  /// of the HTTP adapters (`DVHttpAIAdapter`); another adapter ignores them.
   Future<DVJsonObject> structuredOutput(
     String prompt,
-    DVJsonObject schema,
-  ) =>
-      _configuredAdapter.structuredOutput(prompt, schema);
+    DVJsonObject schema, {
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) {
+    final DVAIAdapter adapter = _configuredAdapter;
+    if (adapter is DVHttpAIAdapter) {
+      return adapter.structuredOutput(
+        prompt,
+        schema,
+        reasoning: reasoning,
+        extraBody: extraBody,
+      );
+    }
+    return adapter.structuredOutput(prompt, schema);
+  }
   Future<DVAITranscript> transcribe(
     List<int> audioBytes, {
     String mimeType = 'audio/wav',

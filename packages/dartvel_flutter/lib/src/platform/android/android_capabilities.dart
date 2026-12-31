@@ -25,13 +25,6 @@ library dartvel_flutter.platform.android.capabilities;
 ///
 /// Absent, with reasons rather than "not yet":
 ///
-///   * **`biometrics.authenticate`** is blocked on something specific rather
-///     than on an Activity. `BiometricPrompt.authenticate` takes an
-///     `AuthenticationCallback`, and that is an abstract *class*. jnigen
-///     implements interfaces and cannot subclass, so the result of the prompt
-///     has nowhere to arrive. The fix is a small Java shim beside the Context
-///     provider, written by the build the same way, and it is not written yet.
-///     `biometrics.canAuthenticate` needs no callback and is bound.
 ///   * **Reading and writing an NFC tag** need the tag object, and a tag
 ///     reaches an application only through foreground dispatch or reader
 ///     mode. Both are Activity callbacks that fire whenever somebody taps,
@@ -173,8 +166,12 @@ const Set<String> dvAndroidImplementedBindings = <String>{
   'sensors.gyroscope',
 
   // BiometricManager.canAuthenticate, which is a plain system service and
-  // needs no prompt. The prompt itself is the part that is still absent.
+  // needs no prompt.
   'biometrics.canAuthenticate',
+  // The platform BiometricPrompt, through the DartvelBiometrics class the
+  // build writes: Java holds the answer of a callback jnigen cannot
+  // subclass, and Dart polls it.
+  'biometrics.authenticate',
 
   // NotificationManager, with the channel API 26 and later require.
   'notifications.sendLocal',

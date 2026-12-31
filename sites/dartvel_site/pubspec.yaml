@@ -82,6 +82,13 @@ dartvel:
   plugins: []
   ota: false
 
+  # The footer copyright line (owner, 30 Dec 2026): the company holds it, and
+  # it links to Dartvel's page on the SigmaDev tools site.
+  copyright:
+    holder: SigmaDev Digital Ltd
+    url: https://dartvel.tools.sigmadev.digital
+    label: "SigmaDev Digital Ltd: more apps"
+
   # Old and guessed addresses, sent to the page that answers them.
   # /docs/platform was split into native access and API keys; its page was a
   # "This page moved" stub that search engines kept as a page.
@@ -96,6 +103,11 @@ dartvel:
   # the app takes over in place at its first frame. Same render path as before.
   web:
     ssrFirst: true
+    # AdSense (owner, 30 Dec 2026): the account tag AdSense reads to confirm
+    # the site is ours. It loads nothing; ads.txt is web/ads.txt.
+    document:
+      head:
+        - html: <meta name="google-adsense-account" content="ca-pub-9803939692747098">
   # No accounts: no /login, /sign-up or /account and no /api/auth/* endpoint
   # (pages: false alone left POST /api/auth/sign-up open). Studio signs its one
   # granted person in at its own /__studio/login.

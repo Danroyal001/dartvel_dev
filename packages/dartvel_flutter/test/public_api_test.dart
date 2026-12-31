@@ -29,6 +29,41 @@ void main() {
     );
   });
 
+  test('DV.AI passes reasoning and extraBody to an HTTP adapter', () async {
+    final List<Map<String, Object?>> bodies = <Map<String, Object?>>[];
+    DV.AI.configure(OpenRouterDVAIAdapter(
+      apiKey: 'k',
+      reasoning: const DVAIReasoning.effort(DVAIReasoningEffort.high),
+      send: (DVAIHttpRequest request) async {
+        bodies.add(
+            jsonDecode(utf8.decode(request.body)) as Map<String, Object?>);
+        return const DVAIHttpResponse(
+          statusCode: 200,
+          body: '{"choices":[{"message":{"content":"{\\"a\\":1}"}}]}',
+        );
+      },
+    ));
+    addTearDown(() => DV.AI.configure(const LocalDVAIAdapter()));
+
+    await DV.AI.chat('hi', reasoning: const DVAIReasoning.off());
+    await DV.AI.structuredOutput(
+      'hi',
+      const <String, DVJsonValue>{'type': DVJsonString('object')},
+      extraBody: const <String, DVJsonValue>{'temperature': DVJsonNumber(0)},
+    );
+
+    expect(bodies[0]['reasoning'], <String, Object?>{'enabled': false});
+    expect(bodies[1]['reasoning'], <String, Object?>{'effort': 'high'});
+    expect(bodies[1]['temperature'], 0);
+
+    // An adapter that is not an HTTP adapter ignores the settings.
+    DV.AI.configure(const LocalDVAIAdapter());
+    expect(
+      await DV.AI.chat('x', reasoning: const DVAIReasoning.off()),
+      isNotEmpty,
+    );
+  });
+
   test('database adapters and DV.Cache are reachable', () {
     expect(MemoryDVDatabaseAdapter(), isA<DVDatabaseAdapter>());
     // The cache's store is dartvel.cache, not an adapter a page constructs;

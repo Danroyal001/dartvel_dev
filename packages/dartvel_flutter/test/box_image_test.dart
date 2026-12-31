@@ -5,6 +5,7 @@
 // checks. A page names a bundled file through the generated DVAsset, and
 // shows it with DVBox.image, a background image or a background video.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -118,5 +119,52 @@ void main() {
       () => const DVModifier().backgroundVideo(_Asset.logoSmall),
       throwsA(isA<ArgumentError>()),
     );
+  });
+
+  // Dartvel Cloud's landing (3.50.13) framed each screenshot under a line of
+  // text, the way a browser window shows its address, in the page's
+  // scrolling list. The capture found no image node there, so the
+  // server-rendered document had no description for any screenshot: each
+  // went out as an alt="" picture in the aria-hidden paint layer and nothing
+  // else.
+  testWidgets('a labelled image is its own image node, beside other text',
+      (WidgetTester tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    const String alt = 'A finished Linux build: status, download and log.';
+    await tester.pumpWidget(MaterialApp(
+      home: DVBox.scrollableList(<Widget>[
+        DVBox(
+          DVBox.list(<Widget>[
+            DVBox.row(<Widget>[
+              DVBox(null, const DVModifier().width(10).height(10).rounded(5)),
+              const DVText('cloud.dartvel.dev'),
+            ], spacing: 6),
+            // Sized, so the box is on screen whether or not the file decodes
+            // here: a node with an empty box is dropped from the tree
+            // whatever it says.
+            DVBox.image(_Asset.logoSmall, alt: alt, width: 320, height: 200),
+          ], spacing: 0),
+          const DVModifier().rounded(14).clipContent(),
+        ),
+      ]),
+    ));
+
+    final List<SemanticsNode> images = <SemanticsNode>[];
+    void visit(SemanticsNode node) {
+      if (node.flagsCollection.isImage) images.add(node);
+      node.visitChildren((SemanticsNode child) {
+        visit(child);
+        return true;
+      });
+    }
+
+    visit(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+    expect(images, hasLength(1));
+    expect(images.single.label, alt);
+    // And only there: not also merged into the frame around it.
+    expect(find.bySemanticsLabel(RegExp(RegExp.escape(alt))), findsOneWidget);
+    // The address line is still read as its own text, once.
+    expect(find.bySemanticsLabel('cloud.dartvel.dev'), findsOneWidget);
+    handle.dispose();
   });
 }

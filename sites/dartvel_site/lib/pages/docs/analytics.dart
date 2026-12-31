@@ -284,10 +284,18 @@ Widget _docsAnalyticsPage(BuildContext context) => const DocsArticle(
               'stops with DV-ADS-001 when `consent` names a category the '
               'consent policy does not declare.',
           'On Android and iOS the build writes the AdMob app ID into the '
-              'manifest and Info.plist for you. Dartvel does not link the '
-              'Google Mobile Ads SDK yet: a slot there draws the banner '
-              'that `DV.Ads.useAdMobBanner(...)` installs, and stays empty '
-              'without one.',
+              'manifest and Info.plist for you. The banner comes from the '
+              'Google Mobile Ads SDK, which the Google ads module '
+              '(dartvel add google-ads) links: no native folder is edited. '
+              'Debug builds always show test ads; release builds the '
+              'configured ones.',
+          'Ads off for a paying member: `DV.Ads.adsOff = true`, kept on the '
+              'device. Every slot then takes no space and asks for nothing, '
+              'and the Google ads and SigmaDev SSP ads modules read the same switch.',
+          'Another source where Google cannot show an ad: '
+              '`DVAdSlot(fallback: (context) => ...)` draws it in the same '
+              'space on desktop and embedded targets, and when Google reports '
+              'no ad for the view.',
           'Asking with a banner of your own: call `DV.Ads.choose('
               'personalised: true)` or `false` from its buttons. Without a '
               'consent category the answer is kept on the device for 12 '

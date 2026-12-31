@@ -541,6 +541,20 @@ use: `MemAvailable`, or the build's cgroup limit (a systemd scope, a
 container) less what it holds besides page cache, with 1.5 GB kept back and
 700 MB counted a window.
 
+A read that comes back short is read again before the accessibility gate
+judges it. Short means nothing was drawn, or no level 1 heading anywhere in
+what was (an h1 that is there with no text is data, not a short read): on a
+loaded machine a read can catch the header and footer before the page
+itself arrives. That route is read up to twice more, each time in a fresh
+window that boots the app again, waiting two and then three times as long
+for the tree to hold still and also for the app to say it has nothing left
+to draw (the capture hook's `idle()`). Each retry is logged with the route.
+A route still short after both retries is written as it is, and the capture
+count and the gate fail the build on it exactly as before.
+The build cache never stores a short capture, and a stored one with no page
+body is read as a miss and the route read again, so one bad read is not
+replayed on later builds as "unchanged, reused".
+
 Every build ends with a table of where its time went, also written to
 `build/dartvel_build_timings.json`: generation, Flutter's compile (dart2js,
 Flutter's own dart2wasm module and the deferred-loading split apart), image

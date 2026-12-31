@@ -632,7 +632,7 @@ impl<'a> Context<'a> {
                 }
             }
         }
-        let resultType = if site.isResultUsed { site.resultType.clone() } else { Type::Nullable(Box::new(Type::AnyInstance)) };
+        let resultType = if site.isResultUsed { site.resultType.clone() } else { Type::Nullable(std::rc::Rc::new(Type::AnyInstance)) };
         if markSkipCheck || markReceiverNotInt || site.isResultUsed {
             let staticType = ctx.getStaticType(e);
             if let Some(t) = self.convertType(a, &resultType, Some(&staticType), markSkipCheck, markReceiverNotInt)? {

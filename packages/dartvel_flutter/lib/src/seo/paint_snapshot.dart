@@ -46,11 +46,13 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show BoxHeightStyle;
 
+import 'package:dartvel_core/dartvel.dart' show dvImageVariantOf;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show ColorScheme, InputBorder, InputDecorationTheme, InputDecorator, OutlineInputBorder, Theme, ThemeData, UnderlineInputBorder, WidgetState, WidgetStateProperty;
 
+import '../media/image_view.dart' show DVImageView;
 import '../widgets/described_paint.dart';
 import '../widgets/page_viewport.dart' show RenderDVPageViewport;
 
@@ -365,8 +367,9 @@ class _Snapshot {
       if (image != null) {
         final String? source = _source(image.image);
         final Map<String, Object?>? item = source == null ? null : _item('i', rect, state);
-        if (item != null) {
+        if (source != null && item != null) {
           item['src'] = source;
+          _listCopies(item, source);
           item['fit'] = _fit(image.fit ?? BoxFit.scaleDown);
           if (radii != null && radii.any((double r) => r > 0)) item['rad'] = radii;
           items.add(item);
@@ -630,6 +633,7 @@ class _Snapshot {
     final Map<String, Object?>? item = _item('i', rect, state);
     if (item == null) return;
     item['src'] = source;
+    _listCopies(item, source);
     item['fit'] = _fit(image.fit ?? BoxFit.scaleDown);
     final Alignment alignment = image.alignment.resolve(image.textDirection);
     if (alignment != Alignment.center) {
@@ -683,6 +687,21 @@ Map<String, Object?> _run(TextSpan span, String text, TextStyle style, TextScale
   final List<String>? fallback = style.fontFamilyFallback;
   if (fallback != null && fallback.isNotEmpty) run['ff'] = fallback;
   return run;
+}
+
+/// Every copy of the picture [source] is a variant of, as `set`:
+/// `[[width, address], ...]`, the addresses the app asks for at each width.
+/// The first paint lists them as the image's `srcset`, so the browser
+/// fetches the copy its screen needs -- the one the app asks for at the
+/// handover -- rather than the one drawn at the width the build captured.
+void _listCopies(Map<String, Object?> item, String source) {
+  final ({String src, int width})? variant = dvImageVariantOf(source);
+  if (variant == null) return;
+  final List<({int width, String url})> copies = DVImageView.variants.copies(variant.src);
+  if (copies.length < 2) return;
+  item['set'] = <List<Object>>[
+    for (final ({int width, String url}) copy in copies) <Object>[copy.width, copy.url],
+  ];
 }
 
 /// Where the browser fetches [provider]'s picture, or null for one it cannot

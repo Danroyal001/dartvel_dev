@@ -280,19 +280,15 @@ Widget _siteFooter(BuildContext context) {
           const DVText('FSL-1.1-MIT licensed. Built with Dartvel.')
               .modifier(const DVModifier().fontSize(13).color(palette.faint)),
         ], spacing: 8, crossAlign: .center),
-        // Who makes it, on every page, linking to Dartvel's page on the
-        // maker's own site (which links back here).
-        DVBox.wrapLine(<Widget>[
-          const DVText('Dartvel is made by')
-              .modifier(const DVModifier().fontSize(13).color(palette.faint)),
-          const ExternalLink(
-            'SigmaDev Digital',
-            'https://sigmadev.digital/tools/dartvel/',
-          ),
-                // Centred on one line: the link is 14 points with a link's padding
-        // and the words before it 13 points with none, so top-aligned they
-        // sat at two heights (owner, 1 Dec 2026: "the text is misaligned").
-        ], spacing: 6, crossAlign: .center),
+        // Who makes it, on every page: the copyright line, linking to
+        // Dartvel's page on the SigmaDev tools site. Holder, address and name
+        // are dartvel.copyright in pubspec.yaml (owner, 30 Dec 2026).
+        DVCopyrightLink(
+          holder: DartvelConfig.copyrightHolder,
+          url: DartvelConfig.copyrightUrl,
+          label: DartvelConfig.copyrightLabel,
+          style: const DVModifier().fontSize(13).fontWeight(.w600).color(palette.accent),
+        ),
       ], spacing: 12),
       const DVModifier().maxWidth(kColumn).centered(),
     ),

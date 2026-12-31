@@ -214,6 +214,8 @@ and are published to pub.dev with every release.
 | [`dartvel_meta_pixel`](modules/dartvel_meta_pixel/README.md) | `dartvel add meta-pixel` | `DV.Modules.metaPixel` | Meta (Facebook) Pixel: a page view per route and standard and custom events in the browser, and the same events through your backend to the Conversions API with the same event id, so an in-app browser that blocks the pixel still reports |
 | [`dartvel_google_analytics`](modules/dartvel_google_analytics/README.md) | `dartvel add google-analytics` | `DV.Modules.googleAnalytics` | Google Analytics 4: gtag in the browser with a `page_view` per route and the recommended events, and the Measurement Protocol from your backend and from devices |
 | [`dartvel_woocommerce`](modules/dartvel_woocommerce/README.md) | `dartvel add woocommerce` | `DV.Modules.woocommerce` | WooCommerce: a typed REST API v3 client for the backend, and checkout through the store's own payment gateways, confirmed by the store's signed webhook or by asking it |
+| [`dartvel_google_ads`](modules/dartvel_google_ads/README.md) | `dartvel add google-ads` | `DV.Modules.googleAds` | Google ads: AdSense on the web and web-server builds, AdMob on Android and iOS, after the visitor's choice, with `GoogleAdSlot` drawing a fallback (such as Adbirt) where Google cannot show an ad |
+| [`dartvel_adbirt`](modules/dartvel_adbirt/README.md) | `dartvel add adbirt` | `DV.Modules.adbirt` | Adbirt ads through the SigmaDev SSP on every target, embedded included, with house ads when Adbirt has none |
 
 All three wait for the visitor's consent where the application declares a
 consent policy (`dartvel.analytics.consent`), add the origins they need to
@@ -417,9 +419,18 @@ DVAdSlot(adsenseSlot: '1234567890', androidUnitId: 'ca-app-pub-1234567890123456/
 ```
 
 The build writes the AdMob app ID into the Android manifest and the iOS
-Info.plist. The Google Mobile Ads SDK is not linked yet: on Android and iOS a
-slot draws the banner `DV.Ads.useAdMobBanner(...)` installs. See
+Info.plist. On Android and iOS the banner comes from the Google Mobile Ads SDK,
+which the [`dartvel_google_ads`](modules/dartvel_google_ads/README.md) module
+links: add the module and no native folder is edited. See
 [Analytics and consent](https://dartvel.dev/docs/analytics#ads).
+
+One "ads off" switch covers every ad source: `DV.Ads.adsOff = true` (the same
+value as `DV.Modules.googleAds.adsOff` and `DV.Modules.adbirt.adsOff`) for a
+paying member, kept on the device; a slot then takes no space and asks for
+nothing. `DVAdSlot(fallback: ...)` draws another source where Google cannot
+show an ad (desktop, embedded, or a view Google has no ad for). The same
+ads as modules: [`dartvel_google_ads`](modules/dartvel_google_ads/README.md)
+and [`dartvel_adbirt`](modules/dartvel_adbirt/README.md).
 
 ---
 
@@ -944,12 +955,17 @@ draws the page: the build's capture records what the app painted at each
 width (`ssrFirst: {widths: [...]}`, default 360, 390, 768, 1024, 1366, 1920),
 light and dark, and the document's own text, links and fields are placed at
 those boxes in the app's fonts and colours, over a layer that draws its
-surfaces and images. It is still the real document (selection, find, Tab and
+surfaces and images. A picture the app chooses by theme (an asset picked by
+the theme's brightness) is written with its dark one as a
+`<source media="(prefers-color-scheme:dark)">`, and a picture drawn from an
+image variant lists its copies as `srcset` with a `sizes` that follows its
+box, so the browser fetches the copy for its scheme and screen, the one the
+app asks for at the handover. It is still the real document (selection, find, Tab and
 screen readers work on it), and Flutter takes over in place at its first
 frame. Its fields can be typed in before the app loads; at the handover
 what was typed, the caret and the focus move into the app's field of the
 same name (a form the app builds a few frames later, such as a sign-in
-form shown after the session check, is waited for, at most 6 s), and a button pressed early is pressed in the app once it is
+form shown after the session check, is waited for, at most 6 s), and a button or a key pressed early is pressed in the app once it is
 there. Each width is also read at a taller screen, so a section the height
 of the screen fits any screen. A custom painter or shader is code the build
 cannot read; draw glows with `DVRadialGradient`/`DVGradientPainter` and
@@ -2127,6 +2143,74 @@ final adapter = OpenAIDVAIAdapter(
 
 `LocalDVAIAdapter` stays the deterministic development/test adapter and is what
 `DV.Test.fakeAI()` installs.
+
+### Reasoning and extra request fields
+
+Many models think before they answer, and you pay for every thinking token.
+For plain text work (translation, rewording, short replies) that is often most
+of the bill: on `deepseek/deepseek-v4.1-flash` through OpenRouter, default
+reasoning used 2,537 of 2,765 output tokens for one translation, and turning it
+off made the same call 6 to 10 times cheaper with the same quality. Set
+`reasoning` on the adapter, and override it on one call when that call needs
+more thought:
+
+```dart
+final translator = OpenRouterDVAIAdapter(
+  apiKey: DV.Secrets.get('OPENROUTER_API_KEY'),
+  model: 'deepseek/deepseek-v4.1-flash',
+  reasoning: const DVAIReasoning.off(),
+);
+
+await translator.chat('Translate to Pidgin: $paragraph'); // no reasoning
+await translator.chat(
+  'Check this contract clause: $clause',
+  reasoning: const DVAIReasoning.effort(DVAIReasoningEffort.high),
+);
+```
+
+`DVAIReasoning.off()`, `.effort(DVAIReasoningEffort.low | medium | high)` and
+`.maxTokens(n)` map to each provider's own field. With no setting (the
+default), nothing is sent and the model's own default applies, so existing
+apps behave as before.
+
+| Adapter | `off()` | `effort(level)` | `maxTokens(n)` |
+| :--- | :--- | :--- | :--- |
+| `OpenRouterDVAIAdapter` | `reasoning: {enabled: false}` | `reasoning: {effort: level}` | `reasoning: {max_tokens: n}` |
+| `OpenAIDVAIAdapter` | `reasoning_effort: "none"` | `reasoning_effort: level` | not sent (OpenAI has no budget field) |
+| `AnthropicDVAIAdapter` | `thinking: {type: "disabled"}` | `output_config: {effort: level}` | `thinking: {type: "enabled", budget_tokens: n}` |
+| `GeminiDVAIAdapter` | `thinkingConfig: {thinkingBudget: 0}` | `thinkingConfig: {thinkingLevel: LEVEL}` | `thinkingConfig: {thinkingBudget: n}` |
+| `OllamaDVAIAdapter` | `think: false` | `think: level` | not sent (Ollama has no budget field) |
+| `LocalDVAIAdapter` | ignored | ignored | ignored |
+
+Models differ in what they accept, and a model that refuses a value answers
+with an error, which surfaces as `DVAIProviderException`, never a silent
+fallback. Known cases: OpenAI accepts `"none"` only on models that can run
+without reasoning; Claude models with always-on adaptive thinking (Opus 5.5
+and later) refuse `thinking: disabled`, so use `effort(low)` there, and
+`budget_tokens` belongs to older extended-thinking models; Gemini 2.5 takes a
+budget, Gemini 3 and later take a level, and 2.5 Pro cannot turn thinking off;
+on Ollama only some models (gpt-oss) take a level, the rest take on or off.
+
+For a provider field Dartvel does not model yet, pass `extraBody`, a typed
+`DVJsonObject`, on the adapter or on one call:
+
+```dart
+await translator.chat(
+  prompt,
+  extraBody: const <String, DVJsonValue>{
+    'provider': DVJsonMap(<String, DVJsonValue>{'sort': DVJsonString('price')}),
+  },
+);
+```
+
+`extraBody` only fills in: it never replaces a field the adapter sets itself
+(`model`, `messages`, the token limit, `tools`, the structured-output format,
+the typed reasoning field), and inside an object the adapter builds, such as
+Gemini's `generationConfig`, it adds keys beside the adapter's own. A call's
+`extraBody` wins over the adapter's for the same key. `DVAIAgentRequest` takes
+`reasoning` and `extraBody` too, and they apply to every model turn of the
+run. `DV.AI.chat` and `DV.AI.structuredOutput` pass both to the configured
+adapter; an adapter that is not one of the HTTP adapters above ignores them.
 
 ### Agents and tool calling
 

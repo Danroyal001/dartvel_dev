@@ -33,6 +33,8 @@ library;
 import 'dart:convert';
 import 'dart:math' as math;
 
+import '../media/image_variants.dart' show dvImageVariantOf;
+
 /// One font file of a family the app draws with: its URL under the web root
 /// (from FontManifest.json), and the weight and style it declares.
 class DVLayoutFont {
@@ -245,19 +247,22 @@ class _Width {
       }
     }
     // The same width with each module that contributed to the page switched
-    // off (light, first height): where the app lays out what is left. Each
-    // item and control outside that module's contribution is paired with its
-    // own by what it is and its place among its kind, as at the second
-    // height, and only when it is the same size there.
+    // off, and each set of them read together (`off: {"blog gallery": ...}`,
+    // light, first height): where the app lays out what is left. Each item
+    // and control outside those modules' contribution is paired with its own
+    // by what it is and its place among its kind, as at the second height,
+    // and only when it is the same size there.
     final Map<String, double> offHeights = <String, double>{};
     final Object? off = json['off'];
     if (off is Map) {
       for (final MapEntry<Object?, Object?> entry in off.entries) {
         final Object? id = entry.key, snapshot = entry.value;
-        if (id is! String || snapshot is! Map || !_moduleId.hasMatch(id)) continue;
+        if (id is! String || snapshot is! Map) continue;
+        final List<String> modules = id.split(' ');
+        if (modules.any((String module) => !_moduleId.hasMatch(module)) || _offKey(modules) != id) continue;
         final List<List<double>> boxes = <List<double>>[
           for (final _Control control in controls)
-            if (control.module == id) control.rect,
+            if (modules.contains(control.module)) control.rect,
         ];
         bool inModule(List<double> rect) => boxes.any((List<double> box) => _inside(rect, box));
         final List<_Item> others = _withBands(<_Item>[
@@ -288,7 +293,7 @@ class _Width {
         }
         final Map<String, int> seenControls = <String, int>{};
         for (final _Control control in controls) {
-          if (control.module == id) continue;
+          if (modules.contains(control.module)) continue;
           final int index = seenControls[control.key] = (seenControls[control.key] ?? -1) + 1;
           final List<List<double>>? same = controlsByKey[control.key];
           if (same == null || index >= same.length) continue;
@@ -316,7 +321,8 @@ class _Width {
     );
   }
 
-  /// The scroll height with each module read off switched off, by module.
+  /// The scroll height with each module, or set of modules, read off
+  /// switched off, by [_offKey].
   final Map<String, double> offHeights;
 
   final double width;
@@ -422,6 +428,10 @@ List<double>? _regionOf(Object? value) {
 /// A module id the stylesheet can name: a CSS custom property and an
 /// attribute word.
 final RegExp _moduleId = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+
+/// The key a set of switched-off modules is read under: their ids, sorted,
+/// joined by a space.
+String _offKey(Iterable<String> modules) => (modules.toSet().toList()..sort()).join(' ');
 
 /// Whether [piece] lies inside [box], within a pixel.
 bool _inside(List<double> piece, List<double> box) =>
@@ -1211,7 +1221,7 @@ class _Layout {
   /// text.
   ///
   /// A control's name is what the app says it is ("Browse every recipe",
-  /// "Set up your restaurant, first month free"); what it paints can be other
+  /// "Set up your restaurant today"); what it paints can be other
   /// words ("Recipes", "Set up your restaurant"). The document holds the
   /// name, hidden from the eye where none of it is painted, and the painted
   /// words were drawn by the aria-hidden layer as CSS content: Ctrl+F found
@@ -1838,6 +1848,64 @@ class _Layout {
         null => '',
       };
 
+  /// Each picture of the layer: every copy of it, and the picture the app
+  /// draws in a dark scheme when it draws another one there (a widget
+  /// choosing its asset by the theme's brightness). Null to write the
+  /// picture as it always was, with its `src` alone.
+  final Map<_Node, _Picture?> _pictures = <_Node, _Picture?>{};
+
+  _Picture? _picture(_Node node) => _pictures.putIfAbsent(node, () => _pictureOf(node));
+
+  _Picture? _pictureOf(_Node node) {
+    // A row's picture is the request's (@src, page_rows.dart): copies of
+    // the capture's own would show the sample's.
+    if (node.kind != 'image' || _pieceRows.containsKey(node)) return null;
+    final List<double> drawn = <double>[
+      for (final _Item item in node.items.values) item.rect[2],
+    ];
+    if (drawn.isEmpty) return null;
+    final double narrowest = drawn.reduce(math.min);
+    final double widest = drawn.reduce(math.max);
+    final _Copies? light = _copiesOf(node.items.values, narrowest, widest);
+    if (light == null) return null;
+    final List<_Item> darkItems = <_Item>[
+      for (final _Item item in node.items.values)
+        if (item.dark != null) item.dark!,
+    ];
+    final _Copies? dark = darkItems.isEmpty ? null : _copiesOf(darkItems, narrowest, widest);
+    final bool darkDiffers = dark != null && dark.picture != light.picture;
+    if (!light.described && !darkDiffers) return null;
+    return _Picture(
+      light: light.srcset,
+      lightDescribed: light.described,
+      dark: darkDiffers ? dark.srcset : null,
+      darkDescribed: darkDiffers && dark.described,
+      sizes: _sizes(node),
+    );
+  }
+
+  /// How wide [node] is drawn at each screen width, as the stylesheet places
+  /// it: a `sizes` the browser picks a copy from.
+  String _sizes(_Node node) {
+    final List<(double, String)> steps = <(double, String)>[];
+    for (final ({double from, int a, int b, int near}) range in _ranges) {
+      final (List<double>, bool)? near = _boxAt(node, range.near);
+      if (near == null) continue;
+      final (List<double>, bool)? a = _boxAt(node, range.a);
+      final (List<double>, bool)? b = _boxAt(node, range.b);
+      final String width = a != null && b != null && range.a != range.b
+          ? _linear(widths[range.a].width, a.$1[2], widths[range.b].width, b.$1[2])
+          : '${_num(near.$1[2])}px';
+      if (steps.isNotEmpty && steps.last.$2 == width) continue;
+      steps.add((range.from, width));
+    }
+    if (steps.isEmpty) return '100vw';
+    return <String>[
+      for (int index = steps.length - 1; index >= 0; index--)
+        index == 0 ? steps[index].$2 : '(min-width:${_num(steps[index].$1)}px) ${steps[index].$2}',
+    ].join(', ');
+  }
+
   String _layerHtml() {
     if (layer.isEmpty) return '';
     final StringBuffer out = StringBuffer(
@@ -1850,10 +1918,23 @@ class _Layout {
           (MapEntry<int, _Item> entry) =>
               entry.value.rect[1] > widths[entry.key].height,
         );
-        out.write(
-          '<img id="${node.id}"${_moduleMark(node)} src="${_attribute.convert(_safeSource(first.json['src'])!)}" alt=""'
-          ' decoding="async"${belowFold ? ' loading="lazy"' : ''}>',
-        );
+        final _Picture? picture = _picture(node);
+        final String sizes = picture == null ? '' : ' sizes="${_attribute.convert(picture.sizes)}"';
+        final String image =
+            '<img id="${node.id}"${_moduleMark(node)} src="${_attribute.convert(_safeSource(first.json['src'])!)}"'
+            '${picture != null && picture.lightDescribed ? ' srcset="${_attribute.convert(picture.light)}"$sizes' : ''}'
+            ' alt="" decoding="async"${belowFold ? ' loading="lazy"' : ''}>';
+        final String? dark = picture?.dark;
+        if (dark == null) {
+          out.write(image);
+        } else {
+          // The picture the app draws in a dark scheme: chosen by the
+          // browser, in every browser, and the only one it fetches there.
+          out.write(
+            '<picture><source media="(prefers-color-scheme:dark)" srcset="${_attribute.convert(dark)}"'
+            '${picture!.darkDescribed ? sizes : ''}>$image</picture>',
+          );
+        }
       } else {
         out.write('<i id="${node.id}"${_moduleMark(node)}></i>');
       }
@@ -1936,6 +2017,12 @@ class _Layout {
       ..write(
         '.dvl .dvp>*{position:absolute;left:-99999px;display:block;box-sizing:border-box;margin:0}',
       )
+      // A picture with a second one for a dark scheme takes no box: its
+      // image is placed as any other.
+      ..write(layer.any((_Node node) => _picture(node)?.dark != null)
+          ? '.dvl .dvp>picture{display:contents}'
+              '.dvl .dvp>picture>img{position:absolute;left:-99999px;display:block;box-sizing:border-box;margin:0}'
+          : '')
       ..write(
         '.dvl [id^=dvr]{position:absolute;left:-99999px;display:block;margin:0;box-sizing:border-box;'
         'overflow-wrap:break-word;text-decoration:none}',
@@ -2096,8 +2183,15 @@ class _Layout {
     out.write(_fontFaces());
     // The page says which modules are off (data-dv-off, set by the server);
     // each one switches its moves on.
-    for (final String module in _offModules) {
-      if (_usedOffModules.contains(module)) out.write('html[data-dv-off~=$module]{--dvo-$module:1}');
+    // A set read together switches its correction on when every module in
+    // it is off; see [_offPart].
+    for (final String key in _offModules) {
+      if (!_usedOffModules.contains(key)) continue;
+      out.write('html');
+      for (final String module in key.split(' ')) {
+        out.write('[data-dv-off~=$module]');
+      }
+      out.write('{${_offVar(key)}:1}');
     }
     out.write('.dvl .dvp{display:none}');
     // A control's painted words that are not its name: only while laid out
@@ -2205,11 +2299,39 @@ class _Layout {
     return _lengths(px, vw, slope * 100);
   }
 
-  /// The modules the capture read the page with switched off, sorted.
+  /// The modules, and sets of modules, the capture read the page with
+  /// switched off: single ones first, then pairs, and so on.
   late final List<String> _offModules = (<String>{
     for (final _Width width in widths) ...width.offHeights.keys,
   }.toList())
-    ..sort();
+    ..sort((String a, String b) {
+      final int size = a.split(' ').length.compareTo(b.split(' ').length);
+      return size != 0 ? size : a.compareTo(b);
+    });
+
+  /// The custom property that switches [key]'s part of each move on.
+  static String _offVar(String key) => '--dvo-${key.split(' ').join('--')}';
+
+  /// [key]'s part of a move, from [exact] (how far it moves with exactly
+  /// those modules off; null where the capture did not find it): what the
+  /// smaller sets read inside it do not already add up to. With every module
+  /// in [key] off, the parts of all the sets inside it add up to the read of
+  /// [key] itself, so two modules off is where the app draws it with those
+  /// two off and not the sum of each one's own move. A set the capture did
+  /// not read adds nothing, and the smaller ones add up as before.
+  double _offPart(String key, double? Function(String key) exact) {
+    final double? whole = exact(key);
+    if (whole == null) return 0;
+    final List<String> modules = key.split(' ');
+    double inside = 0;
+    for (final String other in _offModules) {
+      if (other == key) continue;
+      final List<String> parts = other.split(' ');
+      if (parts.length >= modules.length || !parts.every(modules.contains)) continue;
+      inside += _offPart(other, exact);
+    }
+    return whole - inside;
+  }
 
   /// The modules some piece moves for: only they get a switch.
   final Set<String> _usedOffModules = <String>{};
@@ -2227,15 +2349,21 @@ class _Layout {
     return <double>[rect[0] - outerOff[0], rect[1] - outerOff[1], rect[2], rect[3]];
   }
 
-  /// How far [node] moves at [w] when [module] is off: nothing where it is
-  /// not on screen or was not found with the module off.
-  (double, double) _shift(_Node node, int w, String module) {
+  /// How far [node] moves at [w] with exactly the modules in [key] off:
+  /// null where it is not on screen or was not found with them off.
+  (double, double)? _exactShift(_Node node, int w, String key) {
     final (List<double>, bool)? base = _boxAt(node, w);
-    if (base == null) return (0, 0);
-    final List<double>? off = _offBoxAt(node, w, module);
-    if (off == null) return (0, 0);
+    if (base == null) return null;
+    final List<double>? off = _offBoxAt(node, w, key);
+    if (off == null) return null;
     return (off[0] - base.$1[0], off[1] - base.$1[1]);
   }
+
+  /// [key]'s part of how far [node] moves at [w] (see [_offPart]).
+  (double, double) _shift(_Node node, int w, String key) => (
+        _offPart(key, (String k) => _exactShift(node, w, k)?.$1),
+        _offPart(key, (String k) => _exactShift(node, w, k)?.$2),
+      );
 
   /// `var(--dvo-<module>,0)*(<shift>)` for each module that moves something
   /// in [range], a shift at each end of it (moving linearly between them).
@@ -2251,7 +2379,7 @@ class _Layout {
       final String value = linear && range.a != range.b
           ? _linear(widths[range.a].width, a, widths[range.b].width, b)
           : '${_num(near)}px';
-      terms.add('var(--dvo-$module,0)*($value)');
+      terms.add('var(${_offVar(module)},0)*($value)');
       _usedOffModules.add(module);
     }
     return terms;
@@ -2271,10 +2399,13 @@ class _Layout {
   /// How the scroll height changes in [range] with each module that is off.
   List<String> _offHeightTerms(({double from, int a, int b, int near}) range) => _offTerms(
         range,
-        (int w, String m) => switch (widths[w].offHeights[m]) {
-          final double off => off - _contentHeight(w),
-          null => 0,
-        },
+        (int w, String m) => _offPart(
+          m,
+          (String k) => switch (widths[w].offHeights[k]) {
+            final double off => off - _contentHeight(w),
+            null => null,
+          },
+        ),
       );
 
   static String _withOffTerms(String value, List<String> terms) =>
@@ -2579,6 +2710,7 @@ class _Layout {
         final String darkStyle = _boxStyle(dark);
         return lightStyle == darkStyle ? '' : darkStyle;
       case 'image':
+        if (_picture(node)?.dark != null) return '';
         final String? source = _safeSource(dark.json['src']);
         return source == null || source == _safeSource(light.json['src'])
             ? ''
@@ -3356,4 +3488,84 @@ String? dvSsrFirstThemeFromPages(
       '@media screen and (scripting:enabled){html:not([data-dv-app]):not([data-dv-plain]){$gated}}'
       // With scripting off: the reading column's fields and buttons.
       '${_themeControlsCss(layout, fields, buttons)}';
+}
+
+/// A picture of the layer as the first paint writes it ([_Layout._picture]).
+class _Picture {
+  const _Picture({
+    required this.light,
+    required this.lightDescribed,
+    required this.dark,
+    required this.darkDescribed,
+    required this.sizes,
+  });
+
+  /// The `srcset` of the picture: its copies with their widths when
+  /// [lightDescribed], otherwise its one address.
+  final String light;
+  final bool lightDescribed;
+
+  /// The same for the picture the app draws in a dark scheme, when it draws
+  /// another one there.
+  final String? dark;
+  final bool darkDescribed;
+
+  /// How wide it is drawn at each screen width.
+  final String sizes;
+}
+
+/// The copies of one picture, read off the items that draw it.
+class _Copies {
+  const _Copies(this.picture, this.srcset, {required this.described});
+
+  /// The picture they are copies of: its own address.
+  final String picture;
+  final String srcset;
+
+  /// Whether [srcset] lists copies with their widths, not one address.
+  final bool described;
+}
+
+/// The copies of the picture [items] draw (the same picture at each
+/// captured width): each copy the app drew (a variant, whose width its
+/// address says) and each it listed (`set`), from the one a screen
+/// [narrowest] wide needs to the one a screen three device pixels to the
+/// pixel needs where it is drawn [widest] wide. Null when the items draw
+/// different pictures, or none the page may show.
+_Copies? _copiesOf(Iterable<_Item> items, double narrowest, double widest) {
+  String? picture;
+  String? address;
+  final Map<int, String> copies = <int, String>{};
+  for (final _Item item in items) {
+    final String? source = _safeSource(item.json['src']);
+    if (source == null) return null;
+    final ({String src, int width})? variant = dvImageVariantOf(source);
+    final String own = variant?.src ?? source;
+    if (picture != null && picture != own) return null;
+    picture = own;
+    address ??= source;
+    if (variant != null) copies[variant.width] = source;
+    final Object? listed = item.json['set'];
+    if (variant != null && listed is List) {
+      for (final Object? copy in listed) {
+        if (copy is! List || copy.length != 2 || copy[0] is! num || copy[1] is! String) continue;
+        final String? url = _safeSource(copy[1]);
+        final int width = (copy[0]! as num).toInt();
+        if (url != null && width > 0) copies[width] = url;
+      }
+    }
+  }
+  if (picture == null || address == null) return null;
+  final List<int> sorted = copies.keys.toList()..sort();
+  int from = sorted.indexWhere((int width) => width >= narrowest);
+  if (from < 0) from = sorted.length - 1;
+  int to = sorted.indexWhere((int width) => width >= widest * 3);
+  if (to < 0) to = sorted.length - 1;
+  final List<int> kept = from < 0 ? const <int>[] : sorted.sublist(from, math.max(from, to) + 1);
+  if (kept.length < 2) return _Copies(picture, address, described: false);
+  return _Copies(
+    picture,
+    <String>[for (final int width in kept) '${copies[width]} ${width}w'].join(', '),
+    described: true,
+  );
 }

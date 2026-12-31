@@ -1327,7 +1327,7 @@ void main() {
 
     // ChopDesk and EatingToday, 3.47.12: a link whose name is not the words it
     // paints ("Browse every recipe" painting "Recipes", "Set up your
-    // restaurant, first month free" painting "Set up your restaurant") had
+    // restaurant today" painting "Set up your restaurant") had
     // only its name, hidden for readers, and the painted words drawn as
     // decoration: Ctrl+F found no link for the words on screen.
     test('a link painting other words than its name carries them as its own findable text', () {
@@ -1593,6 +1593,161 @@ void main() {
 
     test('no capture for a width: the document is returned as it was', () {
       expect(dvSsrFirstLayout(_doc, _capture(<Map<String, Object?>>[])), _doc);
+    });
+  });
+
+  // Tell Reels' landing (3.50.13): a screenshot the app picks by the theme's
+  // brightness showed the light one in dark mode until Flutter took over,
+  // and the 384 px copy on every screen. The first paint carries both
+  // pictures and every copy of each, so the browser shows the one the
+  // scheme and the screen need, at the box the app draws it in.
+  group('a picture in the first paint', () {
+    List<String> copies(String name) => <String>[
+          for (final int width in <int>[32, 384, 640, 750, 1080]) 'assets/_dartvel/img/$width/assets/assets/$name.png',
+          'assets/assets/$name.png',
+        ];
+    List<List<Object?>> set(String name) => <List<Object?>>[
+          for (final (int, String) copy in <(int, String)>[
+            (32, copies(name)[0]), (384, copies(name)[1]), (640, copies(name)[2]),
+            (750, copies(name)[3]), (1080, copies(name)[4]), (1600, copies(name)[5]),
+          ])
+            <Object?>[copy.$1, copy.$2],
+        ];
+    Map<String, Object?> shot(List<num> rect, String name, int copy, {bool withSet = true}) => <String, Object?>{
+          'k': 'i', 'r': rect, 'z': 2, 's': true,
+          'src': 'assets/_dartvel/img/$copy/assets/assets/$name.png', 'fit': 'cover',
+          if (withSet) 'set': set(name),
+        };
+    final List<num> narrow = <num>[16, 300, 358, 216];
+    final List<num> wide = <num>[400, 300, 566, 340];
+    String laidOut({String darkName = 'shot-dark', bool withSet = true}) => dvSsrFirstLayout(
+          _doc,
+          _capture(<Map<String, Object?>>[
+            _width(390, <Map<String, Object?>>[
+              _box(<num>[0, 0, 390, 800], '#ffffff'),
+              shot(narrow, 'shot-light', 384, withSet: withSet),
+            ], dark: <Map<String, Object?>>[
+              _box(<num>[0, 0, 390, 800], '#000000'),
+              shot(narrow, darkName, 384, withSet: withSet),
+            ]),
+            _width(1366, <Map<String, Object?>>[
+              _box(<num>[0, 0, 1366, 800], '#ffffff'),
+              shot(wide, 'shot-light', 640, withSet: withSet),
+            ], dark: <Map<String, Object?>>[
+              _box(<num>[0, 0, 1366, 800], '#000000'),
+              shot(wide, darkName, 640, withSet: withSet),
+            ]),
+          ]),
+        );
+    String layerOf(String out) =>
+        RegExp(r'<div class="dvp" aria-hidden="true">.*?</div>', dotAll: true).firstMatch(out)!.group(0)!;
+    String attribute(String tag, String name) =>
+        RegExp('\\s$name="([^"]*)"').firstMatch(tag)!.group(1)!.replaceAll('&#47;', '/');
+    // What a `sizes` length comes to on a screen [viewport] wide.
+    double sizeAt(String sizes, double viewport) {
+      // The entries, split at the commas outside parentheses.
+      final List<String> entries = <String>[];
+      int depth = 0, start = 0;
+      for (int index = 0; index < sizes.length; index++) {
+        if (sizes[index] == '(') depth++;
+        if (sizes[index] == ')') depth--;
+        if (sizes[index] == ',' && depth == 0) {
+          entries.add(sizes.substring(start, index).trim());
+          start = index + 1;
+        }
+      }
+      entries.add(sizes.substring(start).trim());
+      String chosen = entries.last;
+      for (final String entry in entries) {
+        final Match? query = RegExp(r'^\(min-width:\s*([\d.]+)px\)\s*(.*)$').firstMatch(entry);
+        if (query != null && viewport >= double.parse(query.group(1)!)) {
+          chosen = query.group(2)!;
+          break;
+        }
+      }
+      final Match? linear = RegExp(r'^calc\((-?[\d.]+)px \+ (-?[\d.]+)vw\)$').firstMatch(chosen);
+      if (linear != null) {
+        return double.parse(linear.group(1)!) + double.parse(linear.group(2)!) * viewport / 100;
+      }
+      return double.parse(RegExp(r'^(-?[\d.]+)px$').firstMatch(chosen)!.group(1)!);
+    }
+
+    test('chosen by the theme carries both pictures, the dark one for a dark scheme', () {
+      final String out = laidOut();
+      final String layer = layerOf(out);
+      final Match? picture = RegExp(r'<picture><source ([^>]*)><img ([^>]*)></picture>').firstMatch(layer);
+      expect(picture, isNotNull, reason: layer);
+      final String source = '<source ${picture!.group(1)}>';
+      final String image = '<img ${picture.group(2)}>';
+      expect(attribute(source, 'media'), '(prefers-color-scheme:dark)');
+      expect(attribute(source, 'srcset'), contains('assets/_dartvel/img/384/assets/assets/shot-dark.png 384w'));
+      expect(attribute(source, 'srcset'), isNot(contains('shot-light')));
+      expect(attribute(image, 'src'), 'assets/_dartvel/img/384/assets/assets/shot-light.png');
+      expect(attribute(image, 'srcset'), isNot(contains('shot-dark')));
+      expect(image, contains('id="dvp'));
+      // Not swapped by a stylesheet any more: one picture is fetched, in
+      // every browser, and none replaces another.
+      expect(out, isNot(contains('content:url(')));
+      // The picture element takes no box of its own: the image is placed
+      // at its captured box as before.
+      expect(out, contains('.dvl .dvp>picture{display:contents}'));
+      expect(out, contains('.dvl .dvp>picture>img'));
+    });
+
+    test('lists every copy a screen from the narrowest to a dense widest one can use', () {
+      final String layer = layerOf(laidOut());
+      final String image = RegExp(r'<img [^>]*>').firstMatch(layer)!.group(0)!;
+      expect(
+        attribute(image, 'srcset'),
+        'assets/_dartvel/img/384/assets/assets/shot-light.png 384w, '
+        'assets/_dartvel/img/640/assets/assets/shot-light.png 640w, '
+        'assets/_dartvel/img/750/assets/assets/shot-light.png 750w, '
+        'assets/_dartvel/img/1080/assets/assets/shot-light.png 1080w, '
+        'assets/assets/shot-light.png 1600w',
+        reason: 'the 32 px copy is smaller than the picture is ever drawn',
+      );
+      final String source = RegExp(r'<source [^>]*>').firstMatch(layer)!.group(0)!;
+      expect(attribute(source, 'srcset'), contains('assets/assets/shot-dark.png 1600w'));
+    });
+
+    test('says how wide it is drawn at every screen width, as the stylesheet places it', () {
+      final String layer = layerOf(laidOut());
+      final String image = RegExp(r'<img [^>]*>').firstMatch(layer)!.group(0)!;
+      final String sizes = attribute(image, 'sizes');
+      expect(sizeAt(sizes, 390), closeTo(358, 0.5), reason: sizes);
+      expect(sizeAt(sizes, 1366), closeTo(566, 0.5), reason: sizes);
+      expect(sizeAt(sizes, 878), closeTo(358 + (566 - 358) * (878 - 390) / (1366 - 390), 0.5), reason: sizes);
+      final String source = RegExp(r'<source [^>]*>').firstMatch(layer)!.group(0)!;
+      expect(attribute(source, 'sizes'), sizes);
+    });
+
+    test('with no list of copies, the copies the app drew at each width', () {
+      final String layer = layerOf(laidOut(withSet: false));
+      final String image = RegExp(r'<img [^>]*>').firstMatch(layer)!.group(0)!;
+      expect(
+        attribute(image, 'srcset'),
+        'assets/_dartvel/img/384/assets/assets/shot-light.png 384w, '
+        'assets/_dartvel/img/640/assets/assets/shot-light.png 640w',
+      );
+    });
+
+    test('the same in both schemes is one image', () {
+      final String layer = layerOf(laidOut(darkName: 'shot-light'));
+      expect(layer, isNot(contains('<picture')));
+      expect(layer, isNot(contains('<source')));
+      expect(RegExp(r'<img [^>]*srcset="[^"]*1600w"').hasMatch(layer), isTrue, reason: layer);
+    });
+
+    test('a picture with no copies is written as it always was', () {
+      final String out = dvSsrFirstLayout(
+        _doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            <String, Object?>{'k': 'i', 'r': <num>[10, 10, 32, 32], 'z': 1, 's': false, 'src': 'assets/logo.png', 'fit': 'contain'},
+          ]),
+        ]),
+      );
+      expect(layerOf(out), matches(RegExp(r'<img id="dvp\d+" src="assets/logo.png" alt="" decoding="async">')));
     });
   });
 

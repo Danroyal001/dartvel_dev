@@ -18,20 +18,21 @@ use kernel::type_environment::TypeEnvironment;
 
 use super::analysis::{EntryPointsListener, GenericInterfacesInfoImpl, TypeFlowAnalysis, defaultTFAConfiguration};
 use super::analysis_dump::DumpedAnalysisResults;
+use super::analysis_results::NodeKey;
 use super::analysis_export::{applyKeys, export};
 use super::calls::Selector;
 use super::keys::restoreOffsets;
 use super::native_code::{EntryPointEvent, NativeCodeOracle, RawCall, visitEntryPoints};
 use super::rta::RapidTypeAnalysis;
 use super::transformer::{CleanupAnnotations, MoveFieldInitializers};
-use super::tree_shaker::{ConstantShaker, FieldMorpher, treeShakeComponent, treeShakeComponentKeeping};
+use super::tree_shaker::{ConstantShaker, FieldMorpher, snapshotOf, treeShakeComponent, treeShakeWith};
 use super::annotate_kernel::{Annotations, Context, NULL_CONSTANT, Target};
 use super::signature_shaking::{Facts as SignatureFacts, SignatureShaker, applyPlan};
 use kernel::type_environment::{StaticTypeContext, constantType};
 use super::table_selector_assigner::TableSelectorAssigner;
 use super::unboxing_info::UnboxingInfoManager;
 use kernel::src::types::Types;
-use kernel::binary::ast_to_binary::metadataNodes;
+use kernel::binary::ast_to_binary::{TraceOnly, metadataNodesOf};
 use crate::metadata::closure_id::{ClosureId, ClosureIdMetadataRepository};
 use crate::metadata::direct_call::DirectCallMetadataRepository;
 use crate::metadata::inferred_type::{InferredArgTypeMetadataRepository, InferredReturnTypeMetadataRepository, InferredTypeMetadataRepository};
@@ -96,7 +97,10 @@ fn runAll(component: &mut Component, upstream: Upstream, withFinal: bool) -> Res
         let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
         let env = Env { index: &index, coreTypes: &coreTypes, hierarchy: &hierarchy, typeEnvironment: &typeEnvironment, upstream };
         let gii = GenericInterfacesInfoImpl::new(&env);
-        let analysis = TypeFlowAnalysis::new(&env, &gii, defaultTFAConfiguration);
+        // Never dropped: freeing the analysis' millions of small allocations
+        // one by one took about a second on a large app. The stage runs once
+        // in a compiler process that exits soon after, which frees it all.
+        let analysis = std::mem::ManuallyDrop::new(TypeFlowAnalysis::new(&env, &gii, defaultTFAConfiguration));
         analysis.init();
         clock.mark("analysis setup");
         // `TypeFlowAnalysis(...)`: the entry points, through its own oracle.
@@ -136,19 +140,28 @@ fn runAll(component: &mut Component, upstream: Upstream, withFinal: bool) -> Res
         }
         export(&analysis, &oracle, component)?
     };
-    applyKeys(component, &plan);
+    // The export and the analysis scope ending (its index and hierarchy
+    // freed) are timed apart from the walk that gives nodes their keys.
+    clock.mark("export: built");
+    let varByKey = applyKeys(component, &plan);
     clock.mark("export: apply keys");
     let mut results = DumpedAnalysisResults::new(&dump, component);
     clock.mark("export: results");
-    results.resolveVariables(component);
+    results.resolveVariablesWith(varByKey);
     clock.mark("export");
     let original: Vec<Offset> = dump.keyed.iter().map(|(_, o)| *o).collect();
     if withFinal {
         // Upstream never updates the class hierarchy after the tree shaker:
         // step final's type questions see the component before it.
-        let (fieldMorpher, mut constants, snapshot) = treeShakeComponentKeeping(component, &results);
+        // One index, core types and hierarchy over that snapshot serve both.
+        let snapshot = snapshotOf(component);
+        let snapIndex = NodeIndex::new(&snapshot);
+        let snapCoreTypes = CoreTypes::new(&snapIndex);
+        let snapHierarchy = ClassHierarchy::new(&snapIndex, &snapCoreTypes);
+        let snapTypes = TypeEnvironment::new(&snapCoreTypes, &snapHierarchy);
+        let (fieldMorpher, mut constants) = treeShakeWith(component, &results, &snapIndex, &snapTypes);
         clock.mark("tree shaker");
-        finalStep(component, &snapshot, &mut results, &fieldMorpher, &mut constants)?;
+        finalStep(component, &snapIndex, &snapCoreTypes, &snapHierarchy, &snapTypes, &mut results, &fieldMorpher, &mut constants)?;
         clock.mark("final step");
     } else {
         treeShakeComponent(component, &results);
@@ -224,9 +237,9 @@ fn attachMetadata(
 /// The position in the binary format of every keyed node of [component]
 /// (keys still in the offsets).
 fn keyedMetadataNodes(component: &Component, keyed: &[(super::analysis_results::KeyedNodeKind, Offset)]) -> Result<HashMap<Target, MetadataNode>, String> {
-    let positions = metadataNodes(component).map_err(|e| e.0)?;
-    let mut out = HashMap::default();
-    let mut duplicate = None;
+    // The keyed nodes first, then where the writer puts only those: a
+    // record of every node's position was most of this step's memory.
+    let mut found: Vec<(usize, NodeKey)> = Vec::new();
     forEachNode(component, &mut |n| {
         let (address, offset) = match n {
             Node::Expression(e) => (e as *const Expression as usize, expressionFileOffset(e)),
@@ -241,11 +254,18 @@ fn keyedMetadataNodes(component: &Component, keyed: &[(super::analysis_results::
         if keyed.get(key as usize).map(|(k, _)| *k) != Some(super::analysis_dump::kindFromCode(super::analysis_export::kindOf(n))) {
             return;
         }
-        let Some(position) = positions.get(&address) else { return };
+        found.push((address, key));
+    });
+    let addresses: kernel::fx::HashSet<usize> = found.iter().map(|f| f.0).collect();
+    let positions: HashMap<usize, MetadataNode> = metadataNodesOf(component, TraceOnly::Addresses(addresses)).map_err(|e| e.0)?.into_iter().collect();
+    let mut out = HashMap::default();
+    let mut duplicate = None;
+    for (address, key) in found {
+        let Some(position) = positions.get(&address) else { continue };
         if out.insert(Target::Key(key), *position).is_some() {
             duplicate = Some(key);
         }
-    });
+    }
     match duplicate {
         Some(k) => Err(format!("key {k} is on two nodes")),
         None => Ok(out),
@@ -266,19 +286,18 @@ fn nullConstant(component: &mut Component) -> ConstId {
 
 /// Step final on [component] (tree shaken, keys in the offsets).
 #[allow(clippy::too_many_arguments)]
-fn finalStep(
+fn finalStep<'s>(
     component: &mut Component,
-    snapshot: &Component,
+    snapIndex: &'s NodeIndex<'s>,
+    coreTypes: &'s CoreTypes<'s>,
+    hierarchy: &'s ClassHierarchy<'s>,
+    typeEnvironment: &'s TypeEnvironment<'s>,
     results: &mut DumpedAnalysisResults,
     fieldMorpher: &FieldMorpher,
     constants: &mut ConstantShaker,
 ) -> Result<(), String> {
     let mut clock = PhaseClock::new();
-    let snapIndex = NodeIndex::new(snapshot);
-    let coreTypes = CoreTypes::new(&snapIndex);
-    let hierarchy = ClassHierarchy::new(&snapIndex, &coreTypes);
-    let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
-    let types = Types::new(&coreTypes, &hierarchy);
+    let types = Types::new(coreTypes, hierarchy);
     let identities = constants.identities.clone();
     let identity = |r: CnId| identities.get(&r).copied().unwrap_or(r);
     let mut annotations = Annotations::default();
@@ -364,20 +383,23 @@ fn finalStep(
 
 /// Where the stage's time goes, on stderr, when `DARTVEL_TFA_TIMES` is set
 /// (for profiling; the stage's answer never depends on it).
-pub(crate) struct PhaseClock {
+pub struct PhaseClock {
     on: bool,
     last: std::time::Instant,
 }
 
 impl PhaseClock {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         PhaseClock { on: std::env::var_os("DARTVEL_TFA_TIMES").is_some(), last: std::time::Instant::now() }
     }
 
-    pub(crate) fn mark(&mut self, phase: &str) {
+    pub fn mark(&mut self, phase: &str) {
         if self.on {
             let now = std::time::Instant::now();
-            eprintln!("dartvel_tfa phase {phase}: {} ms", (now - self.last).as_millis());
+            // With the memory the process holds now and at most so far.
+            let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+            let field = |name: &str| status.lines().find(|l| l.starts_with(name)).map(|l| l[name.len()..].trim().trim_end_matches(" kB").trim().parse::<u64>().unwrap_or(0) / 1024).unwrap_or(0);
+            eprintln!("dartvel_tfa phase {phase}: {} ms (rss {} MB, peak {} MB)", (now - self.last).as_millis(), field("VmRSS:"), field("VmHWM:"));
             self.last = now;
         }
     }

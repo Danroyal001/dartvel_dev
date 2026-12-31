@@ -343,22 +343,50 @@ const String _goScript = '''(path) => {
   if (hook && typeof hook.go === "function") hook.go(path);
 }''';
 
+/// The sets of [modules] (sorted) the capture reads the page with switched
+/// off: each one alone, then each pair, and so on. Every set when there are
+/// up to four (15 reads at most); past that, each one and each pair, and
+/// three or more off at once add up their moves.
+List<List<String>> dvModuleOffSets(List<String> modules) {
+  final int largest = modules.length <= 4 ? modules.length : 2;
+  final List<List<String>> sets = <List<String>>[];
+  void pick(int from, List<String> chosen, int size) {
+    if (chosen.length == size) {
+      sets.add(List<String>.of(chosen));
+      return;
+    }
+    for (int i = from; i < modules.length; i++) {
+      pick(i + 1, <String>[...chosen, modules[i]], size);
+    }
+  }
+
+  for (int size = 1; size <= largest; size++) {
+    pick(0, <String>[], size);
+  }
+  return sets;
+}
+
 /// Reads the page again at each width of [captured] (light, first height)
-/// with each module that contributed to it switched off, one at a time,
-/// into each width's `off`: where the app lays out what is left. The
-/// server-rendered page moves its pieces there while that module is off
-/// (`dvSsrFirstLayout`), so switching a module off in Studio leaves no gap
-/// and no jump at the handover. A module whose own page this is (the page is
-/// not found with it off) is not read off. The app is put back as it was.
+/// with each module that contributed to it switched off, and each set of
+/// them together ([dvModuleOffSets]), into each width's `off` under the
+/// set's ids joined by a space: where the app lays out what is left. The
+/// server-rendered page moves its pieces there while those modules are off
+/// (`dvSsrFirstLayout`), so switching modules off in Studio leaves no gap and
+/// no jump at the handover, one or several. A module whose own page this is
+/// (the page is not found with it off) is not read off, alone or in a set.
+/// The app is put back as it was.
 Future<void> _captureModulesOff(Page page, List<Map<String, Object?>> captured, Duration settle) async {
   final List<String> modules = _modulesOnPage(captured);
   if (modules.isEmpty) return;
   final String? home = await page.evaluate<String?>(_locationScript);
+  final Set<String> ownPage = <String>{};
   bool switched = false;
   try {
     await _scheme(page, 'light');
-    for (final String module in modules) {
-      if (await page.evaluate<bool>(_modulesOffScript, args: <Object?>[jsonEncode(<String>[module])]) != true) {
+    for (final List<String> set in dvModuleOffSets(modules)) {
+      if (set.any(ownPage.contains)) continue;
+      final String module = set.join(' ');
+      if (await page.evaluate<bool>(_modulesOffScript, args: <Object?>[jsonEncode(set)]) != true) {
         return;
       }
       switched = true;
@@ -377,6 +405,7 @@ Future<void> _captureModulesOff(Page page, List<Map<String, Object?>> captured, 
       }
       if (moved) {
         // Its own page: put the module back on and the page back where it was.
+        if (set.length == 1) ownPage.add(module);
         await page.evaluate<bool>(_modulesOffScript, args: <Object?>['[]']);
         await page.evaluate<void>(_goScript, args: <Object?>[home]);
         continue;

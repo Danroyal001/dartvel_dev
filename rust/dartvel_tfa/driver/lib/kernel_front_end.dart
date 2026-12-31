@@ -79,7 +79,8 @@ import 'package:vm/transformations/unreachable_code_elimination.dart'
 import 'package:vm/transformations/vm_constant_evaluator.dart' as vm_constant_evaluator;
 
 import 'package:vm/kernel_front_end.dart' show ErrorDetector;
-import 'rust_type_flow.dart' show rustTypeFlow;
+import 'rust_type_flow.dart'
+    show RustTypeFlowDeclined, rustKernel, rustTypeFlow, rustTypeFlowKernel;
 
 /// Declare options consumed by [runCompiler].
 void declareCompilerOptions(ArgParser args) {
@@ -485,8 +486,17 @@ Future<int> runCompiler(ArgResults options, String usage) async {
     return compileTimeErrorExitCode;
   }
 
+  // Dartvel: the kernel the Rust library wrote, as it is (see
+  // runGlobalTransformations).
+  final Uint8List? written = rustKernel;
+  if (written != null &&
+      (nativeAssetsLibrary != null || results.loadedLibraries.isNotEmpty)) {
+    throw RustTypeFlowDeclined('the output needs libraries added in Dart');
+  }
   final IOSink sink = new File(outputFileName).openWrite();
-  if (component != null) {
+  if (written != null) {
+    sink.add(written);
+  } else if (component != null) {
     final BinaryPrinter printer = new BinaryPrinter(
       sink,
       libraryFilter: (lib) => !results.loadedLibraries.contains(lib),
@@ -855,6 +865,17 @@ Future<Component> runGlobalTransformations(
       Platform.environment['DARTVEL_TFA_STAGE'] != 'dart') {
     // Dartvel: the stage gen_kernel runs with these options, in Rust
     // (rust_type_flow.dart). The passes after it see a new component.
+    // Dartvel: where nothing after it needs the component in Dart, the
+    // passes after the stage run in Rust too and the driver writes the
+    // kernel the library answers (DARTVEL_TFA_READ_BACK=1 reads it back
+    // instead, as before).
+    if (args.recordedUsages == null &&
+        args.keepClassNamesImplementing.isEmpty &&
+        args.nativeAssets == null &&
+        Platform.environment['DARTVEL_TFA_READ_BACK'] != '1') {
+      rustKernel = rustTypeFlowKernel(component);
+      return component;
+    }
     component = rustTypeFlow(component);
     coreTypes = new CoreTypes(component);
   } else if (args.useGlobalTypeFlowAnalysis) {
@@ -1121,6 +1142,9 @@ Future writeOutputSplitByPackages(
   String outputFileName,
 ) async {
   final packages = <String>[];
+  if (rustKernel != null) {
+    throw RustTypeFlowDeclined('an output split by packages');
+  }
   final Component component = compilationResults.component!;
   await runWithFrontEndCompilerContext(
     source,

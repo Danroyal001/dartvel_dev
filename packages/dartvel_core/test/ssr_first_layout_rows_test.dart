@@ -116,4 +116,31 @@ void main() {
     expect(fitted, isNot(contains('id=sample')));
     expect(fitted, isNot(contains('javascript:')));
   });
+
+  // A row repeated per request shows the request's picture (@src): a list of
+  // the capture's own copies, or a second picture for a dark scheme, would
+  // show the sample's instead, so a row's picture stays one plain image.
+  test("a row's picture lists no copies of the sample's", () {
+    Map<String, Object?> photo(String name) => <String, Object?>{
+          'k': 'i', 'r': <num>[20, 100, 40, 40], 'z': 2, 's': true, 'fit': 'cover',
+          'src': 'assets/_dartvel/img/48/assets/assets/$name.png',
+          'set': <List<Object?>>[<Object?>[48, 'assets/_dartvel/img/48/assets/assets/$name.png'], <Object?>[96, 'assets/assets/$name.png']],
+        };
+    final String out = dvSsrFirstLayout(_doc, <String, Object?>{
+      'widths': <Map<String, Object?>>[
+        <String, Object?>{
+          'width': 390,
+          'height': 800,
+          'light': <String, Object?>{'items': <Map<String, Object?>>[_box(<num>[20, 100, 300, 40], '#eeeeee'), photo('room')]},
+          'dark': <String, Object?>{'items': <Map<String, Object?>>[_box(<num>[20, 100, 300, 40], '#222222'), photo('room-dark')]},
+          'controls': <Map<String, Object?>>[
+            <String, Object?>{'k': 'w', 'name': 'rules', 'r': <num>[20, 100, 300, 40]},
+          ],
+        },
+      ],
+    });
+    final String image = RegExp(r'<img [^>]*data-dv-row="rules\|0"[^>]*>').firstMatch(out)!.group(0)!;
+    expect(image, isNot(contains('srcset')));
+    expect(out, isNot(contains('<picture')));
+  });
 }

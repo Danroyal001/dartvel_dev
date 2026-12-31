@@ -1,5 +1,9 @@
 ## 3.50.14 — 2026-12-30
 
+- The paint snapshot records the copies of a picture drawn from a variant (`set`), so the SSR-first page lists them as its `srcset`. See the root CHANGELOG.md.
+- `DVAIReasoning` (`.off()`, `.effort(DVAIReasoningEffort)`, `.maxTokens(n)`) and `extraBody` on every HTTP AI adapter and per call (`chat`, `structuredOutput`, `DVAIAgentRequest`), mapped to each provider's own reasoning field. Default unchanged: nothing is sent unless set. See the README's "Reasoning and extra request fields".
+- A `DVBox.image` with alt text is its own image node for screen readers and the server-rendered page; it no longer merges into the node around it. See the root CHANGELOG.md.
+
 - `DVModifier.pageRow(name)` and `.pageRows(name)` mark a list's rows for the server-rendered page; a module slot's cards are rows of the slot. See the root CHANGELOG.md.
 - Studio's setup page (`<mount>/setup`) claims Studio with the server's one-time setup code, by signing in or signing up, and says when Studio already has an owner. `dvServerDocumentAttribute` reads a `data-` attribute the server wrote into the page. See the root CHANGELOG.
 - Texted one-time codes fill themselves in: `.input(kind: .smsCode)` and `askForCode(sentBy: .sms)` read the code with WebOTP on the web and the SMS User Consent API on Android. See the root CHANGELOG.md.
