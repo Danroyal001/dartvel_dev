@@ -7,12 +7,14 @@
 library;
 
 import 'dart:async';
+import 'dart:convert' show base64Decode;
 import 'dart:io';
 import 'dart:math' show Point;
 
 import 'package:dartvel_cli/src/build/chrome_launch.dart';
 import 'package:dartvel_cli/src/build/native_splash.dart';
 import 'package:dartvel_core/dartvel.dart' show dvApplyPageHtml, dvFirstScreenId, dvSsrFirstLayout;
+import 'package:puppeteer/protocol/emulation.dart' as cdp;
 import 'package:puppeteer/puppeteer.dart';
 import 'package:test/test.dart';
 
@@ -259,10 +261,79 @@ String _formPage() {
   );
 }
 
+/// A screenshot the app picks by the theme's brightness (Tell Reels'
+/// landing, 3.50.13), captured at 390 and 1366 in light and dark, each copy
+/// of it listed as the app's variants are.
+Map<String, Object?> _pictureWidth(int width, List<num> rect, int copy) {
+  Map<String, Object?> shot(String name) => <String, Object?>{
+        'k': 'i', 'r': rect, 'z': 1, 's': true, 'fit': 'cover',
+        'src': '/assets/_dartvel/img/$copy/$name.png',
+        'set': <Object?>[
+          for (final int w in <int>[384, 640, 750, 1080]) <Object?>[w, '/assets/_dartvel/img/$w/$name.png'],
+          <Object?>[1600, '/$name.png'],
+        ],
+      };
+  Map<String, Object?> scheme(String background, String name) => <String, Object?>{
+        'items': <Object?>[
+          <String, Object?>{'k': 'b', 'r': <num>[0, 0, width, 800], 'z': 0, 's': false, 'bg': background},
+          shot(name),
+        ],
+      };
+  return <String, Object?>{
+    'width': width,
+    'height': 800,
+    'light': scheme('#ffffff', 'light'),
+    'dark': scheme('#000000', 'dark'),
+    'controls': <Object?>[],
+  };
+}
+
+const List<num> _narrowShot = <num>[16, 300, 358, 216];
+const List<num> _wideShot = <num>[400, 300, 566, 340];
+
+String _picturePage() => dvApplyPageHtml(
+      dvWebSplashApply(
+        _shell,
+        DVSplash(color: '#FFFFFF', darkColor: '#0A0A0A', progressColor: '#1D4ED8', ssrFirst: true),
+      ),
+      dvSsrFirstLayout('<h1>Ship faster</h1>\n', <String, Object?>{
+        'widths': <Object?>[_pictureWidth(390, _narrowShot, 384), _pictureWidth(1366, _wideShot, 640)],
+      }),
+      path: '/pictures',
+    );
+
+/// The picture the browser shows in the layer, and its box.
+Future<({String src, List<num> box})> _shown(int width, {required bool dark, double density = 1}) async {
+  final Page page = await browser.newPage();
+  // Through the protocol: puppeteer's MediaFeature.prefersColorsScheme sends
+  // a name Chrome does not have (see native_splash_browser_test.dart).
+  await page.devTools.emulation.setEmulatedMedia(features: <cdp.MediaFeature>[
+    cdp.MediaFeature(name: 'prefers-color-scheme', value: dark ? 'dark' : 'light'),
+  ]);
+  await page.setViewport(DeviceViewport(width: width, height: 800, deviceScaleFactor: density));
+  await page.goto('http://127.0.0.1:${server.port}/pictures', wait: Until.load);
+  await page.waitForFunction('() => { const i = document.querySelector(".dvp img"); return i && i.complete && i.currentSrc; }');
+  final List<Object?> shown = await page.evaluate<List<Object?>>('''() => {
+    const image = document.querySelector(".dvp img");
+    const r = image.getBoundingClientRect();
+    return [new URL(image.currentSrc).pathname, r.left, r.top, r.width, r.height];
+  }''');
+  await page.close();
+  return (src: shown.first! as String, box: shown.skip(1).cast<num>().map((num v) => v.round()).toList());
+}
+
 void main() {
   setUpAll(() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((HttpRequest request) {
+      if (request.uri.path.endsWith('.png')) {
+        // A real picture, one pixel: which copy was fetched is the question.
+        request.response.headers.contentType = ContentType('image', 'png');
+        request.response.add(base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
+        request.response.close();
+        return;
+      }
       request.response.headers.contentType = ContentType.html;
       if (request.uri.path == '/docs/deep') {
         final String page = _slowPage();
@@ -283,6 +354,8 @@ void main() {
               ? _sentencePage()
               : request.uri.path == '/form'
               ? _formPage()
+              : request.uri.path == '/pictures'
+              ? _picturePage()
               : '<!DOCTYPE html><title>next</title><p id="landed">${request.uri.path}</p>');
       request.response.close();
     });
@@ -488,6 +561,28 @@ void main() {
         .some((l) => l.href === location.href.split('#')[0] + '#$dvFirstScreenId' && l.blocking.contains('render'))''');
     expect(blocking, isTrue);
     await page.close();
+  });
+
+
+  test('a picture chosen by the theme is the dark one in a dark scheme, at the same box', () async {
+    final light = await _shown(390, dark: false);
+    final dark = await _shown(390, dark: true);
+    expect(light.src, '/assets/_dartvel/img/384/light.png');
+    expect(dark.src, '/assets/_dartvel/img/384/dark.png', reason: 'never the light picture in a dark scheme');
+    expect(dark.box, _narrowShot);
+    expect(light.box, _narrowShot);
+  });
+
+  test('a wide or dense screen fetches a copy as large as it draws the picture', () async {
+    final wide = await _shown(1366, dark: false);
+    expect(wide.src, '/assets/_dartvel/img/640/light.png', reason: '566 px wide: not the 384 px copy');
+    expect(wide.box, _wideShot);
+    final wideDark = await _shown(1366, dark: true);
+    expect(wideDark.src, '/assets/_dartvel/img/640/dark.png');
+    final dense = await _shown(390, dark: false, density: 3);
+    // 358 px at three device pixels each: the 1080 copy or larger.
+    expect(dense.src, anyOf('/assets/_dartvel/img/1080/light.png', '/light.png'));
+    expect(dense.box, _narrowShot);
   });
 
   test('at the handover the layout and its layer are gone', () async {

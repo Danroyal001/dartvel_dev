@@ -955,7 +955,12 @@ draws the page: the build's capture records what the app painted at each
 width (`ssrFirst: {widths: [...]}`, default 360, 390, 768, 1024, 1366, 1920),
 light and dark, and the document's own text, links and fields are placed at
 those boxes in the app's fonts and colours, over a layer that draws its
-surfaces and images. It is still the real document (selection, find, Tab and
+surfaces and images. A picture the app chooses by theme (an asset picked by
+the theme's brightness) is written with its dark one as a
+`<source media="(prefers-color-scheme:dark)">`, and a picture drawn from an
+image variant lists its copies as `srcset` with a `sizes` that follows its
+box, so the browser fetches the copy for its scheme and screen, the one the
+app asks for at the handover. It is still the real document (selection, find, Tab and
 screen readers work on it), and Flutter takes over in place at its first
 frame. Its fields can be typed in before the app loads; at the handover
 what was typed, the caret and the focus move into the app's field of the

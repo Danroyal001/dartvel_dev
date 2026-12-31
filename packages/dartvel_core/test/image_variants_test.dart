@@ -280,4 +280,66 @@ void main() {
     expect(back.endpoint, isTrue);
     expect(back.assetWidths, built.assetWidths);
   });
+
+  // The server-rendered first paint lays an image out from the address the
+  // app drew it from (a variant), and lists every copy of the same picture
+  // so the browser picks the one its screen needs (Tell Reels, 3.50.13: the
+  // 384 px copy on every screen).
+  group('the picture a variant is a copy of', () {
+    test('a written copy is the image under the variant folder', () {
+      expect(dvImageVariantOf('assets/_dartvel/img/384/assets/assets/hero.png'),
+          (src: 'assets/assets/hero.png', width: 384));
+    });
+
+    test('a copy the server makes is the src it was asked for', () {
+      expect(
+        dvImageVariantOf('_dartvel/image?src=https%3A%2F%2Fcdn.example.com%2Fa.jpg&w=750&q=75'),
+        (src: 'https://cdn.example.com/a.jpg', width: 750),
+      );
+    });
+
+    test('anything else is not a variant', () {
+      expect(dvImageVariantOf('assets/assets/hero.png'), isNull);
+      expect(dvImageVariantOf('assets/_dartvel/img/abc/assets/hero.png'), isNull);
+      expect(dvImageVariantOf('assets/_dartvel/img/384/'), isNull);
+      expect(dvImageVariantOf('_dartvel/image?w=384'), isNull);
+      expect(dvImageVariantOf('https://cdn.example.com/a.jpg'), isNull);
+    });
+  });
+
+  group('every copy of a picture', () {
+    const DVImageVariants built = DVImageVariants(
+      widths: <int>[32, 384, 640, 750, 1080, 2048],
+      endpoint: true,
+      remoteHosts: <String>['cdn.example.com'],
+      assetWidths: <String, int>{'assets/assets/hero.png': 1600},
+    );
+
+    test('each configured width under its own, then the picture itself', () {
+      expect(built.copies('assets/assets/hero.png'), <({int width, String url})>[
+        (width: 32, url: 'assets/_dartvel/img/32/assets/assets/hero.png'),
+        (width: 384, url: 'assets/_dartvel/img/384/assets/assets/hero.png'),
+        (width: 640, url: 'assets/_dartvel/img/640/assets/assets/hero.png'),
+        (width: 750, url: 'assets/_dartvel/img/750/assets/assets/hero.png'),
+        (width: 1080, url: 'assets/_dartvel/img/1080/assets/assets/hero.png'),
+        (width: 1600, url: 'assets/assets/hero.png'),
+      ]);
+    });
+
+    test('a picture whose width is not known goes up to the largest width', () {
+      expect(built.copies('https://cdn.example.com/a.jpg').map((c) => c.width), <int>[32, 384, 640, 750, 1080, 2048]);
+    });
+
+    test('none for a picture with no copies', () {
+      expect(built.copies('https://elsewhere.example.com/a.jpg'), isEmpty);
+      expect(const DVImageVariants().copies('assets/assets/hero.png'), isEmpty);
+    });
+
+    test('srcset still starts at 256', () {
+      expect(built.srcset('assets/assets/hero.png', width: 1600),
+          'assets/_dartvel/img/384/assets/assets/hero.png 384w, assets/_dartvel/img/640/assets/assets/hero.png 640w, '
+          'assets/_dartvel/img/750/assets/assets/hero.png 750w, assets/_dartvel/img/1080/assets/assets/hero.png 1080w, '
+          'assets/assets/hero.png 1600w');
+    });
+  });
 }
