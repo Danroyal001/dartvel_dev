@@ -81,7 +81,6 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'dartvel add contact',
           'dartvel add gallery',
           'dartvel add google-ads',
-          'dartvel add adbirt',
         ]),
         Bullets(<String>[
           'Meta Pixel (DV.Modules.metaPixel): a page view per route and '
@@ -137,16 +136,10 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'cannot show an ad: desktop, embedded, or a view Google has no '
               'ad for. testMode uses Google\'s sample IDs, so testing never '
               'asks for a real ad.',
-          'Adbirt (DV.Modules.adbirt): Adbirt ads through the SigmaDev SSP, '
-              'on every target, embedded included. AdbirtSlot(slot: '
-              '\'home-banner\', size: \'320x50\') asks the SSP, then Adbirt '
-              'from the device, and shows Adbirt\'s ad or the app owner\'s '
-              'house ad; a view counts after one second half visible. No '
-              'cookies.',
-          'Ads off: DV.Modules.adbirt.adsOff, DV.Modules.googleAds.adsOff '
-              'and DV.Ads.adsOff are one switch, kept on the device. Turn it '
-              'on for a paying member and every slot takes no space and asks '
-              'for nothing.',
+          'Ads off: DV.Modules.googleAds.adsOff and DV.Ads.adsOff are one '
+              'switch, kept on the device, and the SigmaDev SSP ads module '
+              'reads it too. Turn it on for a paying member and every slot '
+              'takes no space and asks for nothing.',
         ]),
         DocsShell(<String>[
           '# pubspec.yaml',
