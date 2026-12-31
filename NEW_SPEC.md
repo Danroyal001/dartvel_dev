@@ -4620,9 +4620,12 @@ in. A provider the application configured itself is not asked. It does not
 depend on boot order: an application's `@DVBoot` runs before the session client
 exists, and a `DV.Auth.restore()` called there is answered "nobody yet" without
 that answer being kept, so the runtime's own call still asks the server. A
-failure other than 401 is logged as a warning. The server-rendered HTML does
-not yet reflect the signed-in state: until the answer arrives a page reads
-`DV.Auth.restoring` to show neither state.
+failure other than 401 is logged as a warning. On a web-server build the
+server-rendered HTML of a guarded route reflects the signed-in state: the build
+captures each guarded route signed in as a stand-in session and the server
+says each visitor's own values in it (*Signed-in pages* under the web-server
+binary). A public page still renders signed out, and until the answer arrives
+a page reads `DV.Auth.restoring` to show neither state.
 
 **Rotation is not optional.** The session identifier is reissued on sign-in, on
 privilege change, and on second-factor completion. Fixation is the attack that
@@ -19094,6 +19097,40 @@ on a row widget or `.pageRows(name)` on its list marks each row
 with the given rows (`dvFitPageRows`); a module slot's `DVModuleCard` and
 `DVModuleRecordSection` are rows of the slot with nothing written. A row's
 `@src` must pass `dvSafeImageSource` or the picture is dropped.
+
+Signed-in pages. A guarded route is captured twice on a web-server build. The
+public pass never signs in (a `GET <api>/auth/session` key in
+`capture/answers.json` is left out of it, and of `captureAnswers`), and the
+guard probe records where a signed-out browser goes. Then each guarded route
+whose guard does not keep a signed-out visitor in place is opened again with
+the answers signed in: the project's own session answer (its fixture user) or
+`dvStandInSession` (`Sample Person`, `sample.person@example.com`), at the
+generated client's `dvApiBasePath`. Its words are capture data like any
+answer's: `dvMarkCaptureData` marks them on every page. The capture is kept
+(`dvKeepSignedInCapture`) only when the browser stayed on the route and no data
+call went unanswered; the session check, `/_dartvel/...`, `.../_dv/...` and a
+fetch of the route's own address are the framework's and do not count. The
+build logs each route not kept and the calls to answer. Only words an answer
+says are lined up: text a page works out from an answer (a date it formats, a
+word it picks from a status or a flag) is served as the capture drew it, so a
+signed-in page's answers carry no field the page shows only in a worked-out
+form; leave that field out and draw nothing for it while it is missing. The manifest carries
+the session answer as `captureSession`; for a signed-in request to a guarded
+route the server reads it with `captureAnswers`, as the visitor, and lines the
+page up with both (above), so the stand-in's values never reach anybody and a
+visitor is shown only their own. Every signed-in answer for a guarded route is
+`Cache-Control: private, no-store`, and guarded routes are never kept by the
+rendered-page cache.
+
+A guarded route with no page captured signed in -- not kept, a guard that
+keeps signed-out visitors in place, any guarded route of a static `web` build,
+or a manifest from before this -- is the app shell for a signed-in reader
+(`dvGuardedShellDocument` through `dvRenderRoutePage`, built by `dartvel
+build` and by the server from the manifest alike): every guarded route at the
+top of the route table (one segment, no parameter) as a link in a `<nav
+aria-label="Pages">`, the current one `aria-current="page"`, then the route's
+declared title as its `h1` and its declared description. No guarded route
+carries source-literal text, in the manifest or in a page.
 
 A link or button that paints more words than its name (a card named by its
 title and price that also paints a summary) carries the painted words nothing

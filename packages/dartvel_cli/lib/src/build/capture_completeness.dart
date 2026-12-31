@@ -126,13 +126,15 @@ DVCaptureVerdict dvVerifyCapture({
   );
 }
 
-/// The routes whose semantics tree is read: every one but those behind
-/// sign-in.
+/// The routes whose semantics tree is read signed out: every one but those
+/// behind sign-in.
 ///
 /// A guarded route shows a signed-out browser nothing of its own -- it
 /// redirects to sign in, or waits on a session check against the
 /// application's API, which on a build machine may never answer. Its content
-/// is not the crawler's to see either, so the capture does not ask for it.
+/// is not the crawler's to see either, so this pass does not ask for it. A
+/// web-server build reads it in a second pass, signed in as a stand-in
+/// session, for signed-in readers (guarded_capture.dart).
 List<String> dvRoutesToCapture({
   required List<String> routes,
   required Set<String> guarded,

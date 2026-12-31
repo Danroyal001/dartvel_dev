@@ -9,7 +9,7 @@ import 'package:dartvel_shelf/native_codec.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
-import '../build/capture_answers.dart' show DVCaptureAnswers;
+import '../build/guarded_capture.dart' show dvGuardedRoutePage, dvPublicCaptureAnswers, dvSignedInCaptureAnswers;
 import '../build/app_entry.dart';
 import '../build/app_id.dart';
 import '../build/brownfield.dart';
@@ -33,6 +33,7 @@ import '../build/minify.dart';
 import 'package:dartvel_core/dartvel.dart'
     show
         DVAdMobSettings,
+        dvSignedInNavigation,
         DVAdsSettings,
         DVDevClientManifest,
         DVWasmEngines,
@@ -5275,11 +5276,22 @@ class BuildCommand extends Command<void> {
           depth: 1,
           detail: landed == null ? 'no browser' : '${landed.length} of ${guarded.length} settled');
     }
+    final List<String> pages = await _pagesToGenerate(root);
     final routes = dvRoutesToCapture(
-      routes: await _pagesToGenerate(root),
+      routes: pages,
       guarded: guarded.difference(keptInPlace),
     );
-    if (routes.isEmpty) return null;
+    // And each guarded route again, signed in as the stand-in session, for
+    // the server to send a signed-in reader the real page (guarded_capture
+    // .dart). Only where a request can be told signed in from signed out:
+    // a static build serves one file to everybody. A guard that keeps
+    // signed-out visitors in place has its signed-out screen in that slot.
+    final List<String> signedInRoutes = <String>[
+      if (server)
+        for (final String route in pages)
+          if (guarded.contains(route) && !keptInPlace.contains(route)) route,
+    ];
+    if (routes.isEmpty && signedInRoutes.isEmpty) return null;
 
     // Each route's capture is cached under (every file of the web output but
     // the app's code, the route, the capture's version, the browser), with
@@ -5383,6 +5395,31 @@ class BuildCommand extends Command<void> {
       p.join(root, '.dart_tool', 'dartvel_capture_restore'),
     );
     if (restoreArea.existsSync()) restoreArea.deleteSync(recursive: true);
+    // The guarded routes, signed in. Not counted against the public capture:
+    // a route the stand-in cannot open is served as the app shell, which is
+    // a page, not a gap (guarded_capture.dart).
+    if (signedInRoutes.isNotEmpty && browserAvailable) {
+      final Stopwatch signedInClock = Stopwatch()..start();
+      Logger.log('   Reading ${signedInRoutes.length} guarded route(s) signed in as the stand-in session...');
+      final DVCaptureRun signedInRun = await dvCaptureSemantics(
+        projectRoot: root,
+        webRoot: web.path,
+        routes: signedInRoutes,
+        concurrency: dvCaptureConcurrency(
+          processors: Platform.numberOfProcessors,
+          requested: argResults?['capture-jobs'] as String?,
+          availableMemoryMb: dvAvailableMemoryMb(),
+        ),
+        inApp: argResults?['capture-in-app'] as bool? ?? true,
+        layoutWidths: DVSplash.of(root).ssrFirstWidths,
+        answers: dvSignedInCaptureAnswers(root),
+        signedIn: true,
+      );
+      Logger.log('   Signed in: ${signedInRun.captured} of ${signedInRoutes.length} guarded route(s) captured; '
+          'the rest are the app shell for a signed-in reader.');
+      _timings.add('guarded routes, signed in', signedInClock.elapsed,
+          depth: 1, detail: '${signedInRun.captured} of ${signedInRoutes.length}');
+    }
     final DVCaptureRun run = DVCaptureRun(
       captured: captured + reused,
       browserAvailable: browserAvailable,
@@ -5576,6 +5613,14 @@ class BuildCommand extends Command<void> {
     // [hosts] (dartvel.hosts, web-server builds only): a page owned by another
     // host takes that host's name, and its description where it declared
     // none of its own.
+    // A guarded route the build did not capture signed in is the app shell for
+    // a signed-in reader: these pages as links, its declared title and
+    // description, never its source literals (guarded_capture.dart).
+    final Set<String> guarded = dvGuardedRoutes(_routerSource(root));
+    final Map<String, String> signedInNavigation = dvSignedInNavigation(
+      guarded: <String>[for (final String route in routes) if (guarded.contains(route)) route],
+      titles: declared,
+    );
     final Map<String, DVRoutePage> pages = <String, DVRoutePage>{};
     for (final String route in routes) {
       final bool home = route == '/';
@@ -5623,6 +5668,9 @@ class BuildCommand extends Command<void> {
         html: _semanticHtmlFor(root, route),
         text: routeText[route] ?? const <String>[],
       );
+      if (guarded.contains(route)) {
+        pages[route] = dvGuardedRoutePage(pages[route]!, navigation: signedInNavigation);
+      }
     }
     return pages;
   }
@@ -6178,7 +6226,13 @@ class BuildCommand extends Command<void> {
         // browser (guard_probe.dart).
         signedOut: dvReadSignedOut(root),
         signIn: dvSignInRouteFrom(_routerSource(root)),
-        captureAnswers: DVCaptureAnswers.load(root)?.readable ?? const <String, Object?>{},
+        // The public pass never signs in, so its answers carry no session.
+        captureAnswers: dvPublicCaptureAnswers(root)?.readable ?? const <String, Object?>{},
+        // The session the guarded pass signed in with, read again as each
+        // signed-in visitor (guarded_capture.dart).
+        captureSession: dvGuardedRoutes(_routerSource(root)).isEmpty
+            ? const <String, Object?>{}
+            : dvSignedInCaptureAnswers(root).session,
         redirects: _configuredRedirects(root),
         // dartvel.images, for the server's /_dartvel/image: which widths it
         // may resize to and which hosts it may fetch from.

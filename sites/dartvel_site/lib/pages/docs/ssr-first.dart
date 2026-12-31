@@ -167,6 +167,19 @@ Widget _docsSsrFirstPage(BuildContext context) => const DocsArticle(
                   'line up, leaves the sample out instead.',
             ],
             <String>[
+              'A page behind sign-in',
+              'The web-server build opens it signed in as a stand-in '
+                  'person, Sample Person, and the binary puts each '
+                  'visitor\'s own name, email and data in their place, so '
+                  'a signed-in reader gets the real page with its links. '
+                  'Nobody is ever shown the stand-in or another visitor, and '
+                  'the page is sent private, no-store. Answer the page\'s '
+                  'calls in capture/answers.json, and add GET '
+                  '/api/auth/session there for your own fixture person. A '
+                  'page the stand-in cannot open gets the app shell: your '
+                  'signed-in pages as links, its title and its description.',
+            ],
+            <String>[
               'A list whose length changes by request',
               'Mark it with .pageRows(\'name\') (or .pageRow on each row) '
                   'and answer DVPageData.rows({\'name\': [...]}). A module '

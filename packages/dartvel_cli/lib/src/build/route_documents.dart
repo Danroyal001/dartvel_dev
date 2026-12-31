@@ -16,6 +16,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 
 import 'capture_answers.dart';
+import 'guarded_capture.dart' show dvSignedInCaptureAnswers;
 import 'semantic_html.dart';
 import 'semantics_capture.dart' show dvSemanticsPathFor;
 import 'package:dartvel_core/dartvel.dart'
@@ -40,9 +41,11 @@ String? dvRouteSemanticHtml(
   if (html.trim().isEmpty) return null;
   // What the page drew from the project's capture answers is marked, so the
   // server says it only where the request's page data does (gap H12).
-  final DVCaptureAnswers? answers = DVCaptureAnswers.load(root);
-  final List<String> data = answers?.values ?? const <String>[];
-  final List<String> ids = answers?.ids ?? const <String>[];
+  // Signed in: a guarded route is captured with the stand-in session, whose
+  // words are sample data too (guarded_capture.dart).
+  final DVCaptureAnswers answers = dvSignedInCaptureAnswers(root);
+  final List<String> data = answers.values;
+  final List<String> ids = answers.ids;
   if (!ssrFirst) return dvMarkCaptureData(html, data, ids: ids);
   return dvMarkCaptureData(dvApplySsrFirstLayout(root, route, html, fonts), data, ids: ids);
 }
@@ -375,7 +378,8 @@ Future<({Map<String, String?> documents, String? theme})> dvRouteDocumentsAndThe
   final ({String? document, DVSsrThemePage? theme}) part = _unmarkedDocumentAndThemePart(root, route, fonts);
   final String? document = part.document;
   if (document == null) return part;
-  return (document: dvMarkCaptureData(document, DVCaptureAnswers.load(root)?.values ?? const <String>[], ids: DVCaptureAnswers.load(root)?.ids ?? const <String>[]), theme: part.theme);
+  final DVCaptureAnswers answers = dvSignedInCaptureAnswers(root);
+  return (document: dvMarkCaptureData(document, answers.values, ids: answers.ids), theme: part.theme);
 }
 
 ({String? document, DVSsrThemePage? theme}) _unmarkedDocumentAndThemePart(

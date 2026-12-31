@@ -88,6 +88,34 @@ final class DVCaptureAnswers {
 
   final Map<String, DVCaptureAnswer> answers;
 
+  /// Whether [key] is the answer that says who is signed in: the session
+  /// client's start-up restore asks `GET <api>/auth/session`
+  /// (`DV.Auth.restore`), under whatever API path the project serves.
+  static bool isSessionKey(String key) => key.startsWith('GET ') && key.endsWith('/auth/session');
+
+  /// These answers with nobody signed in: what the public pass opens every
+  /// page with, since a public page is what somebody signed out sees.
+  DVCaptureAnswers withoutSession() => DVCaptureAnswers(<String, DVCaptureAnswer>{
+        for (final MapEntry<String, DVCaptureAnswer> answer in answers.entries)
+          if (!isSessionKey(answer.key)) answer.key: answer.value,
+      });
+
+  /// These answers with [session] signed in at `GET <apiBasePath>/auth/session`,
+  /// unless they already say who is.
+  DVCaptureAnswers withSession(Map<String, Object?> session, {String apiBasePath = ''}) {
+    if (answers.keys.any(isSessionKey)) return this;
+    final String base = apiBasePath.replaceAll(RegExp(r'/+$'), '');
+    final String key = 'GET ${base.isEmpty || base.startsWith('/') ? base : '/$base'}/auth/session';
+    return DVCaptureAnswers(<String, DVCaptureAnswer>{...answers, key: DVCaptureAnswer(body: session)});
+  }
+
+  /// The session answer as the server reads it again for a signed-in
+  /// visitor (`captureSession` in the manifest), or nothing.
+  Map<String, Object?> get session => <String, Object?>{
+        for (final MapEntry<String, Object?> answer in readable.entries)
+          if (isSessionKey(answer.key)) answer.key: answer.value,
+      };
+
   /// The answers a server may read again for each request, by
   /// `GET /path[?query]`: those to GET with a JSON body. A web-server build
   /// carries them, so the server can line the request's own answers up
