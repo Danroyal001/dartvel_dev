@@ -510,6 +510,12 @@ impl DumpedAnalysisResults {
                 varByKey.insert((v.fileOffset - nodeKeyBase) as NodeKey, v.id);
             }
         });
+        self.resolveVariablesWith(varByKey);
+    }
+
+    /// [resolveVariables] with the variables by key already known (as
+    /// [applyKeys] finds them while it keys them).
+    pub fn resolveVariablesWith(&mut self, varByKey: HashMap<NodeKey, VarId>) {
         self.captured = self.capturedByKey.iter().filter_map(|(k, t)| varByKey.get(k).map(|v| (*v, t.clone()))).collect();
         self.unchecked = self
             .uncheckedByKey

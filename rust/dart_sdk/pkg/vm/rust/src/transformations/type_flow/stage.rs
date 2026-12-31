@@ -143,11 +143,11 @@ fn runAll(component: &mut Component, upstream: Upstream, withFinal: bool) -> Res
     // The export and the analysis scope ending (its index and hierarchy
     // freed) are timed apart from the walk that gives nodes their keys.
     clock.mark("export: built");
-    applyKeys(component, &plan);
+    let varByKey = applyKeys(component, &plan);
     clock.mark("export: apply keys");
     let mut results = DumpedAnalysisResults::new(&dump, component);
     clock.mark("export: results");
-    results.resolveVariables(component);
+    results.resolveVariablesWith(varByKey);
     clock.mark("export");
     let original: Vec<Offset> = dump.keyed.iter().map(|(_, o)| *o).collect();
     if withFinal {
