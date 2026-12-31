@@ -49,6 +49,16 @@ server replaces with the request's value). A request with no live session then g
   declared sign-in page (`dvSignInRoute`) carrying `from=<path and query>`;
 - and with no sign-in page either, `401` with the bare shell. The build lists the routes that end here.
 
+A request with a live session is not yet sent the screen it will see. The build's browser never opens a
+guarded route signed in (`dvRoutesToCapture` leaves them out), so the manifest holds no captured page for
+one: the server writes the route's title and the text found in its source as a plain heading and
+paragraphs, with no links, no layout navigation and none of the app's look, and the app replaces it when
+it takes over. This is the gap NEW_SPEC.md names under "Who is signed in, from the first frame" (the
+server-rendered HTML does not reflect the signed-in state). Nothing on the page changes it: a link with a
+tooltip, a `.tooltip()` modifier and a bare link all come out the same, because none of them is captured.
+On a public route a tooltip never removes a link's `<a href>` (`tooltip_around_link_semantics_test.dart`
+in dartvel_flutter).
+
 `dartvel dev --release` behaves the same: it answers every page through the binary's own pipeline
 (`dvServePage` in dartvel_shelf), so a page, a redirect, a refusal and the not-found page are the bytes the
 binary sends. Only Studio, the published pages, the data API and the site's files are answered by the preview
