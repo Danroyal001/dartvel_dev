@@ -53,6 +53,32 @@ String? dvMediaImageKey(String src) {
   return key.isEmpty ? null : key;
 }
 
+/// The picture [url] is a copy of, and the width of the copy, when [url] is
+/// the address of a variant ([DVImageVariants.variantUrl]): a file the build
+/// wrote (`assets/_dartvel/img/<width>/<src>`) or one the server makes
+/// (`_dartvel/image?src=<src>&w=<width>`). Null for anything else.
+({String src, int width})? dvImageVariantOf(String url) {
+  final String path = url.startsWith('/') ? url.substring(1) : url;
+  const String written = '$dvStaticImageVariantDir/';
+  if (path.startsWith(written)) {
+    final String rest = path.substring(written.length);
+    final int slash = rest.indexOf('/');
+    if (slash <= 0) return null;
+    final int? width = int.tryParse(rest.substring(0, slash));
+    final String src = rest.substring(slash + 1);
+    if (width == null || width <= 0 || src.isEmpty) return null;
+    return (src: src, width: width);
+  }
+  if (path.startsWith('$dvImageEndpointPath?')) {
+    final Uri? parsed = Uri.tryParse(path);
+    final String? src = parsed?.queryParameters['src'];
+    final int? width = int.tryParse(parsed?.queryParameters['w'] ?? '');
+    if (src == null || src.isEmpty || width == null || width <= 0) return null;
+    return (src: src, width: width);
+  }
+  return null;
+}
+
 /// The widths images are resized to, and what can be resized.
 ///
 /// Read from `dartvel.images` in pubspec.yaml by the build, which adds what
@@ -147,6 +173,27 @@ class DVImageVariants {
       return endpoint && dvIsLocalImagePath(src) ? _endpoint(src, width) : null;
     }
     return endpoint && allowsHost(remote.host) ? _endpoint(src, width) : null;
+  }
+
+  /// Every copy of [src], whose own width is [width] when known (otherwise
+  /// [assetWidths] says it, if the build resized it): one at each configured
+  /// width below it, then [src] itself at [width]. Each copy is the address
+  /// [variantUrl] gives the app for the same width, so a browser choosing
+  /// from them and the app fetch one file. Empty when there is no copy.
+  List<({int width, String url})> copies(String src, {int? width}) {
+    final int? own = width ?? assetWidths[src];
+    final List<({int width, String url})> entries = <({int width, String url})>[];
+    for (final int candidate in widths) {
+      if (own == null ? candidate > _srcsetUnknownLargest : candidate >= own) {
+        break;
+      }
+      final String? url = variantUrl(src, candidate.toDouble());
+      if (url == null) return const <({int width, String url})>[];
+      entries.add((width: candidate, url: url));
+    }
+    if (entries.isEmpty) return const <({int width, String url})>[];
+    if (own != null) entries.add((width: own, url: src));
+    return entries;
   }
 
   /// A `srcset` for [src], whose own width is [width] when known: a copy at
