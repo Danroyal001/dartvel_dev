@@ -14,12 +14,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'copy_style_test.dart' show Literal, literalsIn;
 
-/// What a docs page must never say, and why.
+/// What a docs page must never say, as a pattern, and why.
+///
+/// `--release` is retired on `dartvel build` only: `dartvel dev --release`
+/// is a real flag (serve the existing production build), so a page that
+/// names it is right.
 const Map<String, String> _retired = <String, String>{
-  'dartvel build server': 'the backend executable is part of web-server',
-  'dartvel build dev-client': 'a development build is --profile development',
-  '--release': 'the mode is --profile release',
+  r'dartvel build server(?![a-z-])': 'the backend executable is part of web-server',
+  r'dartvel build dev-client(?![a-z-])': 'a development build is --profile development',
+  r'dartvel build\b[^\n.]*--release(?![a-z-])': 'the mode is --profile release',
 };
+
+/// The retired spellings [text] uses, by pattern.
+Iterable<String> retiredIn(String text) => _retired.keys
+    .where((String pattern) => RegExp(pattern).hasMatch(text));
 
 /// The problems with one command line, or none.
 List<String> checkCommand(CommandRunner<void> runner, String line) {
@@ -136,12 +144,20 @@ void main() {
     expect(problems, isEmpty, reason: problems.join('\n'));
   });
 
+  test('the retired spellings are caught, and the live ones are not', () {
+    expect(retiredIn('dartvel build server'), hasLength(1));
+    expect(retiredIn('dartvel build dev-client --profile x'), hasLength(1));
+    expect(retiredIn('dartvel build web --release'), hasLength(1));
+    expect(retiredIn('dartvel build web-server'), isEmpty);
+    expect(retiredIn('dartvel build web --profile release'), isEmpty);
+    expect(retiredIn('dartvel dev --release sends the same policy'), isEmpty);
+  });
+
   test('no site page uses a retired spelling', () {
     final List<String> hits = <String>[
       for (final Literal literal in literals)
-        for (final MapEntry<String, String> r in _retired.entries)
-          if (RegExp('${RegExp.escape(r.key)}(?![a-z-])').hasMatch(literal.text))
-            '${literal.file}:${literal.line} "${r.key}": ${r.value}',
+        for (final String pattern in retiredIn(literal.text))
+          '${literal.file}:${literal.line} /$pattern/: ${_retired[pattern]}',
     ];
     expect(hits, isEmpty, reason: hits.join('\n'));
   });
