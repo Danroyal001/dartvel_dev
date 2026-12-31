@@ -483,67 +483,97 @@ Future<DVCaptureRun> dvCaptureSemantics({
     Future<bool> readRoute(String route, int slot) async {
       final Stopwatch routeClock = Stopwatch()..start();
       _CaptureTab? tab = reuse ? tabs[slot] : null;
-      if (tab != null && !await tab.moveTo(route)) {
-        // No hook, or the router went somewhere else: a redirect, which a
-        // fresh load reads as a visitor arriving there would see it.
-        await tab.close();
-        tab = null;
-      }
-      final bool fresh = tab == null;
-      tab ??= await _CaptureTab.open(chrome, base);
-      if (reuse) tabs[slot] = tab;
-      final Page page = tab.page;
       bool drew = false;
       try {
-        if (fresh) {
-          final Stopwatch bootClock = Stopwatch()..start();
-          await tab.load(route);
-          bootTime += bootClock.elapsed;
-          boots++;
+        /// One read of [route]. The first moves the slot's running app when
+        /// it can; a retry ([attempt] > 0) closes the tab, boots the app in a
+        /// fresh one and waits longer, also for the app to have nothing left
+        /// to draw.
+        Future<DVCaptureAttempt> readOnce(int attempt) async {
+          if (attempt > 0 && tab != null) {
+            await tab!.close();
+            tab = null;
+            if (reuse) tabs[slot] = null;
+          }
+          if (tab != null && !await tab!.moveTo(route)) {
+            // No hook, or the router went somewhere else: a redirect, which a
+            // fresh load reads as a visitor arriving there would see it.
+            await tab!.close();
+            tab = null;
+            if (reuse) tabs[slot] = null;
+          }
+          final bool fresh = tab == null;
+          final _CaptureTab current = tab ??= await _CaptureTab.open(chrome, base);
+          if (reuse) tabs[slot] = current;
+          final Page page = current.page;
+          if (fresh) {
+            final Stopwatch bootClock = Stopwatch()..start();
+            await current.load(route);
+            bootTime += bootClock.elapsed;
+            boots++;
+          }
+
+          // Polled rather than slept: a page that is ready early should not
+          // cost the whole budget, and one that never builds a tree has to be
+          // reported rather than written out empty.
+          //
+          // Stopping at the first tree that is not empty is what this used to
+          // do, and it is why every page on the site shipped six words to a
+          // crawler. The docs shell draws first and its scroll button is a
+          // node, so the loop broke on a tree holding "To the bottom" while
+          // the article was still in a chunk on its way. The tree has to stop
+          // growing, and the page has to have stopped asking for things.
+          String tree = '[]';
+          final DVTextSettle settled = DVTextSettle();
+          final DateTime deadline =
+              DateTime.now().add(dvCaptureSettleFor(settle, attempt));
+          while (DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 400));
+            tree = await page.evaluate<String>(_extract);
+            final int resources = await page.evaluate<int>(_resourceCount);
+            // The app says when it is still deciding what the page shows: the
+            // consent banner waits on the stored answer, and its text-free
+            // wait looked exactly like a settled page.
+            final bool held = await page.evaluate<bool>(dvCaptureHeldScript);
+            // A retry also waits for the app's own word that it has nothing
+            // left to draw (the capture hook's idle()). Not on the first read:
+            // a page with a running animation is never idle and would spend
+            // the whole wait on every route.
+            final bool idle =
+                attempt == 0 || await page.evaluate<bool>(dvCaptureIdleScript);
+            if (!current.flight.busy &&
+                !held &&
+                idle &&
+                settled.add(tree == '[]' ? 0 : tree.length, resources, tree)) {
+              break;
+            }
+          }
+          final List<Object?> emptyHeadings = jsonDecode(
+            await page.evaluate<String>(dvEmptyHeadingsScript),
+          ) as List<Object?>;
+          return DVCaptureAttempt(tree: tree, emptyHeadingLevels: <int>[
+            for (final Object? level in emptyHeadings)
+              if (level is int) level,
+          ]);
         }
 
-        // Polled rather than slept: a page that is ready early should not
-        // cost the whole budget, and one that never builds a tree has to be
-        // reported rather than written out empty.
-        //
-        // Stopping at the first tree that is not empty is what this used to
-        // do, and it is why every page on the site shipped six words to a
-        // crawler. The docs shell draws first and its scroll button is a
-        // node, so the loop broke on a tree holding "To the bottom" while
-        // the article was still in a chunk on its way. The tree has to stop
-        // growing, and the page has to have stopped asking for things.
-        String tree = '[]';
-        final DVTextSettle settled = DVTextSettle();
-        final DateTime deadline = DateTime.now().add(settle);
-        while (DateTime.now().isBefore(deadline)) {
-          await Future<void>.delayed(const Duration(milliseconds: 400));
-          tree = await page.evaluate<String>(_extract);
-          final int resources = await page.evaluate<int>(_resourceCount);
-          // The app says when it is still deciding what the page shows: the
-          // consent banner waits on the stored answer, and its text-free
-          // wait looked exactly like a settled page.
-          final bool held = await page.evaluate<bool>(dvCaptureHeldScript);
-          if (!tab.flight.busy &&
-              !held &&
-              settled.add(tree == '[]' ? 0 : tree.length, resources, tree)) {
-            break;
-          }
-        }
+        // Under load a read can catch the shell before the page: the header
+        // and footer, no h1. That route is read again, from a fresh page,
+        // before the gate judges it (capture_completeness.dart).
+        final DVCaptureAttempt read =
+            await dvCaptureWithRetries(route, readOnce, log: Logger.log);
+        final String tree = read.tree;
+        final _CaptureTab current = tab!;
+        final Page page = current.page;
 
         File(dvSemanticsPathFor(projectRoot, route)).writeAsStringSync(tree);
         // How it was drawn: the backend calls nothing answered, and the
         // headings that were there with no text, which the tree leaves out.
-        final List<Object?> emptyHeadings = jsonDecode(
-          await page.evaluate<String>(dvEmptyHeadingsScript),
-        ) as List<Object?>;
         File(dvCaptureContextPathFor(projectRoot, route))
           ..parent.createSync(recursive: true)
           ..writeAsStringSync(jsonEncode(DVCaptureContext(
-            unansweredRequests: List<String>.of(tab.unanswered),
-            emptyHeadingLevels: <int>[
-              for (final Object? level in emptyHeadings)
-                if (level is int) level,
-            ],
+            unansweredRequests: List<String>.of(current.unanswered),
+            emptyHeadingLevels: read.emptyHeadingLevels,
           ).toJson()));
         // Each image's slot, as DVImageView wrote it into the page while it
         // laid out. A request for the 384-wide file says only that the slot
@@ -556,7 +586,7 @@ Future<DVCaptureRun> dvCaptureSemantics({
         File(dvCapturedImagesPathFor(projectRoot, route)).writeAsStringSync(
           jsonEncode(<Object?>[
             for (final DVCapturedImage image
-                in dvAttachImageSlots(dvImagesInStableOrder(tab.images), imageSlots))
+                in dvAttachImageSlots(dvImagesInStableOrder(current.images), imageSlots))
               image.toJson(),
           ]),
         );
@@ -587,8 +617,8 @@ Future<DVCaptureRun> dvCaptureSemantics({
       } finally {
         // Every code file this tab has fetched since it booted: what this
         // route ran, and what the routes before it here left running.
-        appCode[route] = Set<String>.of(tab.appCode);
-        if (!reuse) await tab.close();
+        appCode[route] = Set<String>.of(tab?.appCode ?? const <String>{});
+        if (!reuse) await tab?.close();
         routeTimes[route] = routeClock.elapsed;
       }
       return drew;
@@ -849,3 +879,19 @@ String dvCaptureTimesSummary(DVCaptureRun run, {int reused = 0}) {
   if (run.boots > 0) line.write('; ${run.boots} app boot(s), ${seconds(run.bootTime)}');
   return line.toString();
 }
+
+/// How long the read of a route waits for its tree to hold still on
+/// [attempt] (0 first): the build's wait, then twice it and three times it
+/// on the retries a short read earns (capture_completeness.dart). A read
+/// that caught the shell before the page on a loaded machine needs more
+/// time, not the same time again.
+Duration dvCaptureSettleFor(Duration settle, int attempt) =>
+    settle * (attempt < 0 ? 1 : attempt + 1);
+
+/// Whether the app has nothing left to draw: the capture hook's `idle()`
+/// (dartvel_flutter capture_hook_web.dart), true when the app has no hook.
+const String dvCaptureIdleScript = '''() => {
+  const hook = globalThis.__dartvelCapture;
+  if (!hook || typeof hook.idle !== 'function') return true;
+  try { return !!hook.idle(); } catch (e) { return true; }
+}''';

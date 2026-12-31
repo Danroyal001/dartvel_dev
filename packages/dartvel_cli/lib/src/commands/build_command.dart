@@ -5325,7 +5325,14 @@ class BuildCommand extends Command<void> {
               deps.existsSync()
           ? dvDecodeCaptureDeps(deps.readAsStringSync())
           : null;
-      if (recorded != null && dvCaptureDepsHold(recorded, web, hashes: codeHashes)) {
+      // A stored capture with no page body (nothing drawn, or no h1) is a
+      // miss: an older build stored one bad read and replayed it on every
+      // rebuild as "unchanged, reused".
+      final bool whole = recorded != null && dvCaptureOutputsCacheable(outputs);
+      if (recorded != null && !whole) {
+        Logger.log('   Cached capture of $route has no page body; reading it again.');
+      }
+      if (recorded != null && whole && dvCaptureDepsHold(recorded, web, hashes: codeHashes)) {
         _placeCaptureOutputs(root, route, outputs);
         reused++;
       } else {
@@ -5359,7 +5366,13 @@ class BuildCommand extends Command<void> {
       if (cache.enabled && fresh.browserAvailable) {
         for (final String route in toCapture) {
           final Directory outputs = _collectCaptureOutputs(root, route);
-          if (outputs.listSync().isNotEmpty) {
+          // Only a whole capture is stored. A short one (still short after
+          // the retries) fails the gate and is read again next build.
+          final bool whole = dvCaptureOutputsCacheable(outputs);
+          if (outputs.listSync().isNotEmpty && !whole) {
+            Logger.log('   Not caching the capture of $route: it has no page body.');
+          }
+          if (outputs.listSync().isNotEmpty && whole) {
             File(p.join(outputs.path, 'deps.json')).writeAsStringSync(
                 dvEncodeCaptureDeps(dvAppCodeHashes(
                     web, fresh.appCode[route] ?? const <String>{})));

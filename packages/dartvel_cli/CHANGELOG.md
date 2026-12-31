@@ -1,5 +1,6 @@
 ## Unreleased
 
+- A route the semantics read draws short (nothing, or no h1) is read again up to twice in a fresh window with a longer wait before the accessibility gate judges it; each retry is logged. The build cache no longer stores a short capture, and a stored one with no body is a miss. See the root CHANGELOG.md.
 - A web-server build carries the capture answers the server may read again (`captureAnswers`: GET with a JSON body only); the capture writes `.pageRow` rows as `<div data-dv-row>`. See the root CHANGELOG.md.
 - Capture answers: `capture/answers.json` answers the capture's API calls (`DVCaptureAnswers`), and what pages draw from them is marked as data. See the root CHANGELOG.md.
 - **New: `dartvel admin setup-code`** prints a fresh one-time code to claim Studio at `<mount>/setup` while it has no owner; the generated backend prints one on a start with no owner. See the root CHANGELOG.
