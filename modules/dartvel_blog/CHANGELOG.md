@@ -1,4 +1,4 @@
-## 3.50.13 — unreleased
+## 3.50.14 — 2026-12-30
 
 - Studio reviews a post: what it changes, a preview on its own page, a reviewer from the team, Request changes with a note, a date and time picker for Schedule, and Cancel schedule. `BlogPost.save()` in app code is refused like Studio's direct save.
 - A post with no publish time is refused in Studio at every step, beside the buttons and under the field. A post that is not there (never published, withdrawn, or a record missing a field it cannot do without) says "There is no post at this address." with a 404, not that the reader's connection failed.

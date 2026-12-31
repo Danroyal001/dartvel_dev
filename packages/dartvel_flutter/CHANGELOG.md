@@ -1,4 +1,4 @@
-## Unreleased
+## 3.50.14 — 2026-12-30
 
 - The paint snapshot records the copies of a picture drawn from a variant (`set`), so the SSR-first page lists them as its `srcset`. See the root CHANGELOG.md.
 - `DVAIReasoning` (`.off()`, `.effort(DVAIReasoningEffort)`, `.maxTokens(n)`) and `extraBody` on every HTTP AI adapter and per call (`chat`, `structuredOutput`, `DVAIAgentRequest`), mapped to each provider's own reasoning field. Default unchanged: nothing is sent unless set. See the README's "Reasoning and extra request fields".

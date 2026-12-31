@@ -1,4 +1,4 @@
-## Unreleased
+## 3.50.14 — 2026-12-30
 
 - A route the semantics read draws short (nothing, or no h1) is read again up to twice in a fresh window with a longer wait before the accessibility gate judges it; each retry is logged. The build cache no longer stores a short capture, and a stored one with no body is a miss. See the root CHANGELOG.md.
 - A web-server build carries the capture answers the server may read again (`captureAnswers`: GET with a JSON body only); the capture writes `.pageRow` rows as `<div data-dv-row>`. See the root CHANGELOG.md.

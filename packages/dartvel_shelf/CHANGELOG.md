@@ -1,4 +1,4 @@
-## Unreleased
+## 3.50.14 — 2026-12-30
 
 - Each page's capture answers are read again as its visitor through the application (GET only, Cache-Control kept, 1.5 s time box) and the captured page is served in their values. See the root CHANGELOG.md.
 - `dvImageVariantResponse(readMedia:)`: Studio Media uploads are resized; the page server sets `DVImageVariants.served`. See the root CHANGELOG.md.
