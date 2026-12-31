@@ -291,7 +291,7 @@ Widget _docsAnalyticsPage(BuildContext context) => const DocsArticle(
               'configured ones.',
           'Ads off for a paying member: `DV.Ads.adsOff = true`, kept on the '
               'device. Every slot then takes no space and asks for nothing, '
-              'and the Google ads and Adbirt modules read the same switch.',
+              'and the Google ads and SigmaDev SSP ads modules read the same switch.',
           'Another source where Google cannot show an ad: '
               '`DVAdSlot(fallback: (context) => ...)` draws it in the same '
               'space on desktop and embedded targets, and when Google reports '
