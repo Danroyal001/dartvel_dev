@@ -79,7 +79,7 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
       ]),
       Body(
         'The code works once; after that only people you grant can open '
-        'it (dartvel admin grant). Studio has its own sign-in at '
+        'it (`dartvel admin grant`). Studio has its own sign-in at '
         '/__studio/login, so it opens even with your app\'s account '
         'pages turned off.',
       ),
@@ -266,7 +266,7 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
                 'a page at a time, sorted by any column, searched and '
                 'filtered in the database (is, is not, less, more, contains, '
                 'one of), saved views, numbered pages, columns to hide, '
-                'several deleted, published or downloaded at once. The list '
+                'several deleted, put live or taken down, or downloaded at once. The list '
                 'is in the address, so a filtered list is a link. Sensitive '
                 'fields can be set there but never read back.',
             section: 'Admin, Devtools, and Scaffolding',
@@ -341,6 +341,59 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
             'Spam protection on every form, changed without a rebuild: the '
                 'least time a person takes, and Turnstile, hCaptcha or '
                 'reCAPTCHA by its site key, the secret left in your server.',
+            section: 'Dartvel Studio',
+          ),
+          SiteCard(
+            'Media',
+            'Upload the pictures and files your app keeps, describe them, '
+                'put them on any page and delete them.',
+            section: 'File Storage',
+          ),
+          SiteCard(
+            'Redirects',
+            'Send an old address of your site to its new one, changed '
+                'without a rebuild.',
+            section: 'Dartvel Studio',
+          ),
+          SiteCard(
+            'Translations',
+            'Every word of your app in each language it speaks, what each '
+                'language is missing, and fixes made without a rebuild.',
+            section: 'Internationalization and Localization',
+          ),
+          SiteCard(
+            'Outbox',
+            'The mail and notifications your app sent, and to whom.',
+            section: 'Mail and Notifications',
+          ),
+          SiteCard(
+            'Policies',
+            'Who may do what: every permission rule your app registered, and '
+                'the data models that sync.',
+            section: 'Authorization',
+          ),
+          SiteCard(
+            'Entitlements',
+            'Who holds which paid feature, and the purchase events your app '
+                'recorded.',
+            section: 'Purchases and Entitlements',
+          ),
+          SiteCard(
+            'Backups',
+            'When copies of your data and files are taken, how many are '
+                'kept, and putting one back after it is checked.',
+            section: 'Backups and Restore',
+          ),
+          SiteCard(
+            'API',
+            'Make and take back the keys other sites and apps use to read '
+                'the data models you open to them.',
+            section: 'APIs',
+          ),
+          SiteCard(
+            'Activity',
+            'What was done to your app and by whom: edits, data changes, '
+                'sign-ins, settings and access.',
             section: 'Dartvel Studio',
           ),
         ],
@@ -533,8 +586,9 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
         'each item on the rail and photographs what is on screen.',
       ),
       Body(
-        'Analytics, Components, GitHub, Platforms and Shortcuts have no '
-        'picture yet. Nothing retakes the pictures automatically, so a screen '
+        'Activity, Analytics, API, Backups, Components, Entitlements, Forms, '
+        'GitHub, Media, Outbox, Platforms, Policies, Redirects, Shortcuts and '
+        'Translations have no picture yet. Nothing retakes the pictures automatically, so a screen '
         'changed since that date can look different.',
       ),
       StudioSectionGallery(),

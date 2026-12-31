@@ -26,7 +26,7 @@ studioScreens() {
   return (
     screens: <(String, String)>[
       for (final RegExpMatch m in RegExp(
-        r"id: '(\w+)',\s*label: '([^']+)'",
+        r"id: '([\w-]+)',\s*label: '([^']+)'",
       ).allMatches(list))
         (m[1]!, m[2]!),
     ],
@@ -67,7 +67,7 @@ void main() {
     'the screen table lists every Studio screen, by its rail name and address',
     () {
       final screens = studioScreens();
-      expect(screens.screens, hasLength(20));
+      expect(screens.screens, hasLength(25));
       final List<(String, String)> rows = <(String, String)>[
         for (final RegExpMatch m in RegExp(
           r"<String>\[\s*'([^']+)',\s*'(/__studio[^']*)',",

@@ -27,7 +27,7 @@ class const StudioSection({
 /// How many screens Studio's server serves, one address each. Held to
 /// `dvStudioScreens` in packages/dartvel_core by test/studio_sections_test.dart,
 /// so a screen added to Studio cannot leave the page counting one too few.
-const int kStudioScreenCount = 15;
+const int kStudioScreenCount = 25;
 
 /// When the pictures in [kStudioSections] were taken. Nothing retakes them
 /// automatically (the workflow that did cannot run while GitHub Actions is
@@ -43,9 +43,9 @@ const String kStudioParityUrl =
 /// The verdicts in docs/studio/PARITY.md, counted from its four tables.
 /// test/studio_sections_test.dart counts the file again and fails when these
 /// drift from it.
-const int kStudioParityDone = 18;
-const int kStudioParityPartial = 30;
-const int kStudioParityMissing = 15;
+const int kStudioParityDone = 20;
+const int kStudioParityPartial = 48;
+const int kStudioParityMissing = 13;
 
 /// Every section the free Studio in a web-server binary shows, in rail order.
 const List<StudioSection> kStudioSections = <StudioSection>[
