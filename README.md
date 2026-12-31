@@ -882,7 +882,8 @@ page, so a signed-in reader sees the real page, with its links and navigation,
 from the first frame. The stand-in's values never reach anybody, one visitor's
 values never reach another, and the answer is `Cache-Control: private,
 no-store`. To capture a page with its data, answer its calls in
-`capture/answers.json`; give your own fixture user with a `GET /api/auth/session`
+`capture/answers.json` with values the page shows as they are (leave out a
+date or status it formats: that text is sent as captured); give your own fixture user with a `GET /api/auth/session`
 answer there (use your API path). A page the stand-in cannot open is sent the
 app shell: the signed-in pages as links and the page's declared title and
 description. See [Guarded pages](docs/web-server-binary.md#guarded-pages).

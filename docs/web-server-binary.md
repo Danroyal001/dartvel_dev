@@ -66,7 +66,7 @@ A capture is kept only when the page stayed on its route and every data call it 
 framework's own calls, such as the session check, `/_dartvel/...` and `.../_dv/...`, do not count). A
 guard that still refuses the stand-in (a role, a policy) sends it somewhere else, and a page drawn while
 its data went unanswered would say "loading" or "could not be loaded" to a reader whose data is there; the
-build names those calls, to answer in `capture/answers.json`. Such a route, a guard that keeps signed-out
+build names those calls, to answer in `capture/answers.json`. Only words an answer says are swapped per visitor: text a page works out from an answer (a formatted date, a word picked from a status or a flag) is sent as captured, so leave such fields out of a signed-in page's answers and have the page draw nothing while one is missing. Such a route, a guard that keeps signed-out
 visitors in place (its captured slot is their sign-in screen), and every guarded route of a static `web`
 build (one file serves everybody) get the app shell instead: the signed-in pages as links in a `Pages`
 navigation landmark, the route's declared title as its heading and its declared description, in the app's

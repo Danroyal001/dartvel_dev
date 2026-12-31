@@ -19110,7 +19110,11 @@ answer's: `dvMarkCaptureData` marks them on every page. The capture is kept
 (`dvKeepSignedInCapture`) only when the browser stayed on the route and no data
 call went unanswered; the session check, `/_dartvel/...`, `.../_dv/...` and a
 fetch of the route's own address are the framework's and do not count. The
-build logs each route not kept and the calls to answer. The manifest carries
+build logs each route not kept and the calls to answer. Only words an answer
+says are lined up: text a page works out from an answer (a date it formats, a
+word it picks from a status or a flag) is served as the capture drew it, so a
+signed-in page's answers carry no field the page shows only in a worked-out
+form; leave that field out and draw nothing for it while it is missing. The manifest carries
 the session answer as `captureSession`; for a signed-in request to a guarded
 route the server reads it with `captureAnswers`, as the visitor, and lines the
 page up with both (above), so the stand-in's values never reach anybody and a
