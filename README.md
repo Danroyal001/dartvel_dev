@@ -2139,6 +2139,74 @@ final adapter = OpenAIDVAIAdapter(
 `LocalDVAIAdapter` stays the deterministic development/test adapter and is what
 `DV.Test.fakeAI()` installs.
 
+### Reasoning and extra request fields
+
+Many models think before they answer, and you pay for every thinking token.
+For plain text work (translation, rewording, short replies) that is often most
+of the bill: on `deepseek/deepseek-v4.1-flash` through OpenRouter, default
+reasoning used 2,537 of 2,765 output tokens for one translation, and turning it
+off made the same call 6 to 10 times cheaper with the same quality. Set
+`reasoning` on the adapter, and override it on one call when that call needs
+more thought:
+
+```dart
+final translator = OpenRouterDVAIAdapter(
+  apiKey: DV.Secrets.get('OPENROUTER_API_KEY'),
+  model: 'deepseek/deepseek-v4.1-flash',
+  reasoning: const DVAIReasoning.off(),
+);
+
+await translator.chat('Translate to Pidgin: $paragraph'); // no reasoning
+await translator.chat(
+  'Check this contract clause: $clause',
+  reasoning: const DVAIReasoning.effort(DVAIReasoningEffort.high),
+);
+```
+
+`DVAIReasoning.off()`, `.effort(DVAIReasoningEffort.low | medium | high)` and
+`.maxTokens(n)` map to each provider's own field. With no setting (the
+default), nothing is sent and the model's own default applies, so existing
+apps behave as before.
+
+| Adapter | `off()` | `effort(level)` | `maxTokens(n)` |
+| :--- | :--- | :--- | :--- |
+| `OpenRouterDVAIAdapter` | `reasoning: {enabled: false}` | `reasoning: {effort: level}` | `reasoning: {max_tokens: n}` |
+| `OpenAIDVAIAdapter` | `reasoning_effort: "none"` | `reasoning_effort: level` | not sent (OpenAI has no budget field) |
+| `AnthropicDVAIAdapter` | `thinking: {type: "disabled"}` | `output_config: {effort: level}` | `thinking: {type: "enabled", budget_tokens: n}` |
+| `GeminiDVAIAdapter` | `thinkingConfig: {thinkingBudget: 0}` | `thinkingConfig: {thinkingLevel: LEVEL}` | `thinkingConfig: {thinkingBudget: n}` |
+| `OllamaDVAIAdapter` | `think: false` | `think: level` | not sent (Ollama has no budget field) |
+| `LocalDVAIAdapter` | ignored | ignored | ignored |
+
+Models differ in what they accept, and a model that refuses a value answers
+with an error, which surfaces as `DVAIProviderException`, never a silent
+fallback. Known cases: OpenAI accepts `"none"` only on models that can run
+without reasoning; Claude models with always-on adaptive thinking (Opus 5.5
+and later) refuse `thinking: disabled`, so use `effort(low)` there, and
+`budget_tokens` belongs to older extended-thinking models; Gemini 2.5 takes a
+budget, Gemini 3 and later take a level, and 2.5 Pro cannot turn thinking off;
+on Ollama only some models (gpt-oss) take a level, the rest take on or off.
+
+For a provider field Dartvel does not model yet, pass `extraBody`, a typed
+`DVJsonObject`, on the adapter or on one call:
+
+```dart
+await translator.chat(
+  prompt,
+  extraBody: const <String, DVJsonValue>{
+    'provider': DVJsonMap(<String, DVJsonValue>{'sort': DVJsonString('price')}),
+  },
+);
+```
+
+`extraBody` only fills in: it never replaces a field the adapter sets itself
+(`model`, `messages`, the token limit, `tools`, the structured-output format,
+the typed reasoning field), and inside an object the adapter builds, such as
+Gemini's `generationConfig`, it adds keys beside the adapter's own. A call's
+`extraBody` wins over the adapter's for the same key. `DVAIAgentRequest` takes
+`reasoning` and `extraBody` too, and they apply to every model turn of the
+run. `DV.AI.chat` and `DV.AI.structuredOutput` pass both to the configured
+adapter; an adapter that is not one of the HTTP adapters above ignores them.
+
 ### Agents and tool calling
 
 Register a tool with a description and JSON Schema, and the model decides when

@@ -20,6 +20,8 @@ void main() {
 
     expect(ai.OpenAIDVAIAdapter(apiKey: 'k'), isA<ai.DVAIAdapter>());
     expect(ai.OpenRouterDVAIAdapter(apiKey: 'k'), isA<ai.DVAIAdapter>());
+    expect(const ai.DVAIReasoning.off(), isA<ai.DVAIReasoningOff>());
+    expect(ai.DVAIReasoningEffort.values, hasLength(3));
     expect(ai.GeminiDVAIAdapter(apiKey: 'k'), isA<ai.DVAIAdapter>());
     expect(ai.OllamaDVAIAdapter(), isA<ai.DVAIAdapter>());
     expect(const ai.LocalDVAIAdapter(), isA<ai.DVAIAdapter>());

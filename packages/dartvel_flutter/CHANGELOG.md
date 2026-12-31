@@ -1,5 +1,6 @@
 ## Unreleased
 
+- `DVAIReasoning` (`.off()`, `.effort(DVAIReasoningEffort)`, `.maxTokens(n)`) and `extraBody` on every HTTP AI adapter and per call (`chat`, `structuredOutput`, `DVAIAgentRequest`), mapped to each provider's own reasoning field. Default unchanged: nothing is sent unless set. See the README's "Reasoning and extra request fields".
 - A `DVBox.image` with alt text is its own image node for screen readers and the server-rendered page; it no longer merges into the node around it. See the root CHANGELOG.md.
 
 - `DVModifier.pageRow(name)` and `.pageRows(name)` mark a list's rows for the server-rendered page; a module slot's cards are rows of the slot. See the root CHANGELOG.md.

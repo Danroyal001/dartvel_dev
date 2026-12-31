@@ -307,6 +307,11 @@ export 'package:dartvel_core/dartvel.dart'
         DVAIHttpResponse,
         DVAIHttpSend,
         DVAIProviderException,
+        DVAIReasoning,
+        DVAIReasoningAtEffort,
+        DVAIReasoningBudget,
+        DVAIReasoningEffort,
+        DVAIReasoningOff,
         DVAIToolDefinition,
         DVAIToolEntry,
         DVAIToolHandler,
@@ -12940,14 +12945,47 @@ class DVAI {
     return _tools.call(name, input);
   }
 
-  Future<String> chat(String prompt, {String provider = 'gemini'}) =>
-      _configuredAdapter.chat(prompt, provider: provider);
+  /// [reasoning] and [extraBody] reach the configured adapter when it is one
+  /// of the HTTP adapters (`DVHttpAIAdapter`); another adapter ignores them.
+  Future<String> chat(
+    String prompt, {
+    String provider = 'gemini',
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) {
+    final DVAIAdapter adapter = _configuredAdapter;
+    if (adapter is DVHttpAIAdapter) {
+      return adapter.chat(
+        prompt,
+        provider: provider,
+        reasoning: reasoning,
+        extraBody: extraBody,
+      );
+    }
+    return adapter.chat(prompt, provider: provider);
+  }
+
   Future<List<double>> embed(String text) => _configuredAdapter.embed(text);
+
+  /// [reasoning] and [extraBody] reach the configured adapter when it is one
+  /// of the HTTP adapters (`DVHttpAIAdapter`); another adapter ignores them.
   Future<DVJsonObject> structuredOutput(
     String prompt,
-    DVJsonObject schema,
-  ) =>
-      _configuredAdapter.structuredOutput(prompt, schema);
+    DVJsonObject schema, {
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) {
+    final DVAIAdapter adapter = _configuredAdapter;
+    if (adapter is DVHttpAIAdapter) {
+      return adapter.structuredOutput(
+        prompt,
+        schema,
+        reasoning: reasoning,
+        extraBody: extraBody,
+      );
+    }
+    return adapter.structuredOutput(prompt, schema);
+  }
   Future<DVAITranscript> transcribe(
     List<int> audioBytes, {
     String mimeType = 'audio/wav',

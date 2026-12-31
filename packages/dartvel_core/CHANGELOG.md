@@ -1,4 +1,5 @@
 ## Unreleased
+- `DVAIReasoning` (`.off()`, `.effort(DVAIReasoningEffort)`, `.maxTokens(n)`) and `extraBody` on every HTTP AI adapter and per call (`chat`, `structuredOutput`, `DVAIAgentRequest`), mapped to each provider's own reasoning field. Default unchanged: nothing is sent unless set. See the README's "Reasoning and extra request fields".
 - `DVImageVariants.media`, `.srcset` and `.served`, `dvMediaImageKey`, `DVImageVariantRequest.mediaKey`, `DVDocumentBlock.image(sizes:)` and `toHtml(variants:)`, `DVStudioMediaLibrary.publicReader`, `DVStudioApi.publicMediaBytes`, `@DVModel.sortOrder()` and `DVStudioFieldSpec.sortOrder`. See the root CHANGELOG.md.
 
 - `DVStudioClaim` and `DVAdminServer.announceSetupCode()`: the one-time setup code that claims Studio on a fresh deployment, and the `<mount>/setup` claim routes. See the root CHANGELOG.

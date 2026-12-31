@@ -187,15 +187,95 @@ class DVAITranscript {
   });
 }
 
+/// How hard a model should think before it answers.
+enum DVAIReasoningEffort { low, medium, high }
+
+/// A provider-neutral reasoning setting. Each HTTP adapter maps it to its
+/// provider's own request field; where a provider has no such control the
+/// setting is not sent. With no setting at all (`null`, the default) nothing
+/// is sent and the model's own default applies.
+///
+/// Thinking tokens are billed as output. For translation and other plain text
+/// work, [DVAIReasoning.off] is usually the cheap choice.
+sealed class DVAIReasoning {
+  const DVAIReasoning._();
+
+  /// No reasoning before the answer.
+  const factory DVAIReasoning.off() = DVAIReasoningOff;
+
+  /// Reasoning at a named effort level.
+  const factory DVAIReasoning.effort(DVAIReasoningEffort level) =
+      DVAIReasoningAtEffort;
+
+  /// Reasoning capped at a token budget. [tokens] must be positive; a request
+  /// with a non-positive budget throws [ArgumentError] before it is sent.
+  const factory DVAIReasoning.maxTokens(int tokens) = DVAIReasoningBudget;
+}
+
+final class DVAIReasoningOff extends DVAIReasoning {
+  const DVAIReasoningOff() : super._();
+
+  @override
+  bool operator ==(Object other) => other is DVAIReasoningOff;
+
+  @override
+  int get hashCode => (DVAIReasoningOff).hashCode;
+
+  @override
+  String toString() => 'DVAIReasoning.off()';
+}
+
+final class DVAIReasoningAtEffort extends DVAIReasoning {
+  final DVAIReasoningEffort level;
+
+  const DVAIReasoningAtEffort(this.level) : super._();
+
+  @override
+  bool operator ==(Object other) =>
+      other is DVAIReasoningAtEffort && other.level == level;
+
+  @override
+  int get hashCode => Object.hash(DVAIReasoningAtEffort, level);
+
+  @override
+  String toString() => 'DVAIReasoning.effort(${level.name})';
+}
+
+final class DVAIReasoningBudget extends DVAIReasoning {
+  final int tokens;
+
+  const DVAIReasoningBudget(this.tokens) : super._();
+
+  @override
+  bool operator ==(Object other) =>
+      other is DVAIReasoningBudget && other.tokens == tokens;
+
+  @override
+  int get hashCode => Object.hash(DVAIReasoningBudget, tokens);
+
+  @override
+  String toString() => 'DVAIReasoning.maxTokens($tokens)';
+}
+
 class DVAIAgentRequest {
   final String goal;
   final DVJsonObject context;
   final List<String> tools;
 
+  /// Overrides the adapter's reasoning setting for every model turn of this
+  /// run. `null` keeps the adapter's.
+  final DVAIReasoning? reasoning;
+
+  /// Extra request fields for every model turn of this run; see
+  /// [DVHttpAIAdapter.extraBody].
+  final DVJsonObject extraBody;
+
   const DVAIAgentRequest({
     required this.goal,
     this.context = const <String, DVJsonValue>{},
     this.tools = const <String>[],
+    this.reasoning,
+    this.extraBody = const <String, DVJsonValue>{},
   });
 }
 
@@ -350,6 +430,19 @@ abstract class DVHttpAIAdapter implements DVAIAdapter {
   final int maxOutputTokens;
   final DVAIHttpSend send;
 
+  /// The reasoning setting for every request this adapter makes, unless a call
+  /// passes its own. `null` (the default) sends nothing, so the model's own
+  /// default applies. See [DVAIReasoning].
+  final DVAIReasoning? reasoning;
+
+  /// Request fields Dartvel does not model yet, added to every chat,
+  /// structured-output and agent request. They only fill in: a field the
+  /// adapter sets itself (model, messages, token limit, tools, the
+  /// structured-output format, the reasoning field) is never replaced, and
+  /// nested objects are merged key by key. A call's own `extraBody` wins over
+  /// this one for the same key.
+  final DVJsonObject extraBody;
+
   const DVHttpAIAdapter({
     required this.baseUrl,
     required this.apiKey,
@@ -358,6 +451,8 @@ abstract class DVHttpAIAdapter implements DVAIAdapter {
     required this.transcriptionModel,
     required this.maxOutputTokens,
     required this.send,
+    this.reasoning,
+    this.extraBody = const <String, DVJsonValue>{},
   });
 
   /// Identifier reported in errors and passed through to generated logs.
@@ -368,8 +463,67 @@ abstract class DVHttpAIAdapter implements DVAIAdapter {
 
   /// The `provider` argument on [chat] is a caller hint retained for source
   /// compatibility; the configured adapter decides which service is used.
+  /// [reasoning] and [extraBody] apply to this call only, over the adapter's.
   @override
-  Future<String> chat(String prompt, {String provider = 'gemini'});
+  Future<String> chat(
+    String prompt, {
+    String provider = 'gemini',
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  });
+
+  /// [reasoning] and [extraBody] apply to this call only, over the adapter's.
+  @override
+  Future<DVJsonObject> structuredOutput(
+    String prompt,
+    DVJsonObject schema, {
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  });
+
+  /// The request fields that carry [reasoning] for this provider. Empty when
+  /// the provider has no control for that setting, so nothing is sent.
+  Map<String, Object?> reasoningFields(DVAIReasoning reasoning) =>
+      const <String, Object?>{};
+
+  /// Adds the reasoning field and the extra fields to a request body the
+  /// adapter built. The call's [reasoning] wins over the adapter's; the
+  /// call's [extraBody] wins over the adapter's; neither replaces a field
+  /// already in [body].
+  Map<String, Object?> withRequestOptions(
+    Map<String, Object?> body, {
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) {
+    final effective = reasoning ?? this.reasoning;
+    if (effective is DVAIReasoningBudget && effective.tokens <= 0) {
+      throw ArgumentError.value(
+        effective.tokens,
+        'reasoning',
+        'A reasoning token budget must be positive.',
+      );
+    }
+    final merged = Map<String, Object?>.of(body);
+    if (effective != null) _fillIn(merged, reasoningFields(effective));
+    _fillIn(merged, DVJsonCodec.toJsonObject(extraBody));
+    _fillIn(merged, DVJsonCodec.toJsonObject(this.extraBody));
+    return merged;
+  }
+
+  static void _fillIn(Map<String, Object?> target, Map<String, Object?> source) {
+    for (final entry in source.entries) {
+      final existing = target[entry.key];
+      final incoming = entry.value;
+      if (!target.containsKey(entry.key)) {
+        target[entry.key] = incoming;
+      } else if (existing is Map<String, Object?> &&
+          incoming is Map<String, Object?>) {
+        final nested = Map<String, Object?>.of(existing);
+        _fillIn(nested, incoming);
+        target[entry.key] = nested;
+      }
+    }
+  }
 
   /// Upper bound on model turns in a native tool-calling loop. Reaching it is
   /// an error, not a silent truncation.
@@ -437,7 +591,12 @@ abstract class DVHttpAIAdapter implements DVAIAdapter {
     }
 
     return DVAIAgentResult(
-      output: await chat(prompt.toString(), provider: providerName),
+      output: await chat(
+        prompt.toString(),
+        provider: providerName,
+        reasoning: request.reasoning,
+        extraBody: request.extraBody,
+      ),
       data: Map<String, DVJsonValue>.unmodifiable(data),
       usedTools: List<String>.unmodifiable(usedTools),
     );
@@ -604,6 +763,8 @@ class AnthropicDVAIAdapter extends DVHttpAIAdapter {
     this.version = apiVersion,
     Uri? baseUrl,
     super.send = dvSendAIHttpRequest,
+    super.reasoning,
+    super.extraBody,
   }) : super(
           baseUrl: baseUrl ?? Uri.https('api.anthropic.com'),
           embeddingModel: '',
@@ -619,11 +780,40 @@ class AnthropicDVAIAdapter extends DVHttpAIAdapter {
         'anthropic-version': version,
       };
 
+  /// Off is `thinking: {type: disabled}`, effort is `output_config.effort`,
+  /// a budget is extended thinking's `budget_tokens`. Models with always-on
+  /// adaptive thinking refuse `disabled`; use a low effort there.
   @override
-  Future<String> chat(String prompt, {String provider = 'gemini'}) async {
+  Map<String, Object?> reasoningFields(DVAIReasoning reasoning) =>
+      switch (reasoning) {
+        DVAIReasoningOff() => <String, Object?>{
+            'thinking': <String, Object?>{'type': 'disabled'},
+          },
+        DVAIReasoningAtEffort(:final level) => <String, Object?>{
+            'output_config': <String, Object?>{'effort': level.name},
+          },
+        DVAIReasoningBudget(:final tokens) => <String, Object?>{
+            'thinking': <String, Object?>{
+              'type': 'enabled',
+              'budget_tokens': tokens,
+            },
+          },
+      };
+
+  @override
+  Future<String> chat(
+    String prompt, {
+    String provider = 'gemini',
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) async {
     final payload = await postJson(
       endpoint('/v1/messages'),
-      _messagesBody(prompt),
+      withRequestOptions(
+        _messagesBody(prompt),
+        reasoning: reasoning,
+        extraBody: extraBody,
+      ),
     );
     return _firstTextBlock(payload);
   }
@@ -631,19 +821,25 @@ class AnthropicDVAIAdapter extends DVHttpAIAdapter {
   @override
   Future<DVJsonObject> structuredOutput(
     String prompt,
-    DVJsonObject schema,
-  ) async {
+    DVJsonObject schema, {
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) async {
     final payload = await postJson(
       endpoint('/v1/messages'),
-      <String, Object?>{
-        ..._messagesBody(prompt),
-        'output_config': <String, Object?>{
-          'format': <String, Object?>{
-            'type': 'json_schema',
-            'schema': DVJsonCodec.toJsonObject(schema),
+      withRequestOptions(
+        <String, Object?>{
+          ..._messagesBody(prompt),
+          'output_config': <String, Object?>{
+            'format': <String, Object?>{
+              'type': 'json_schema',
+              'schema': DVJsonCodec.toJsonObject(schema),
+            },
           },
         },
-      },
+        reasoning: reasoning,
+        extraBody: extraBody,
+      ),
     );
     return parseStructuredText(_firstTextBlock(payload));
   }
@@ -677,19 +873,23 @@ class AnthropicDVAIAdapter extends DVHttpAIAdapter {
     for (var turn = 0; turn < maxAgentIterations; turn++) {
       final payload = await postJson(
         endpoint('/v1/messages'),
-        <String, Object?>{
-          'model': model,
-          'max_tokens': maxOutputTokens,
-          'messages': messages,
-          'tools': <Object?>[
-            for (final tool in tools)
-              <String, Object?>{
-                'name': tool.name,
-                'description': tool.description,
-                'input_schema': tool.jsonSchema,
-              },
-          ],
-        },
+        withRequestOptions(
+          <String, Object?>{
+            'model': model,
+            'max_tokens': maxOutputTokens,
+            'messages': messages,
+            'tools': <Object?>[
+              for (final tool in tools)
+                <String, Object?>{
+                  'name': tool.name,
+                  'description': tool.description,
+                  'input_schema': tool.jsonSchema,
+                },
+            ],
+          },
+          reasoning: request.reasoning,
+          extraBody: request.extraBody,
+        ),
       );
 
       if (payload['stop_reason'] == 'refusal') {
@@ -804,6 +1004,8 @@ class OpenAIDVAIAdapter extends DVHttpAIAdapter {
     Uri? baseUrl,
     this.extraHeaders = const <String, String>{},
     super.send = dvSendAIHttpRequest,
+    super.reasoning,
+    super.extraBody,
   }) : super(baseUrl: baseUrl ?? Uri.https('api.openai.com'));
 
   @override
@@ -815,11 +1017,34 @@ class OpenAIDVAIAdapter extends DVHttpAIAdapter {
         ...extraHeaders,
       };
 
+  /// Off is `reasoning_effort: none`, effort is `reasoning_effort: <level>`.
+  /// OpenAI has no reasoning token budget, so a budget is not sent.
   @override
-  Future<String> chat(String prompt, {String provider = 'gemini'}) async {
+  Map<String, Object?> reasoningFields(DVAIReasoning reasoning) =>
+      switch (reasoning) {
+        DVAIReasoningOff() => const <String, Object?>{
+            'reasoning_effort': 'none',
+          },
+        DVAIReasoningAtEffort(:final level) => <String, Object?>{
+            'reasoning_effort': level.name,
+          },
+        DVAIReasoningBudget() => const <String, Object?>{},
+      };
+
+  @override
+  Future<String> chat(
+    String prompt, {
+    String provider = 'gemini',
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) async {
     final payload = await postJson(
       endpoint('/v1/chat/completions'),
-      _completionsBody(prompt),
+      withRequestOptions(
+        _completionsBody(prompt),
+        reasoning: reasoning,
+        extraBody: extraBody,
+      ),
     );
     return _firstChoiceContent(payload);
   }
@@ -827,21 +1052,27 @@ class OpenAIDVAIAdapter extends DVHttpAIAdapter {
   @override
   Future<DVJsonObject> structuredOutput(
     String prompt,
-    DVJsonObject schema,
-  ) async {
+    DVJsonObject schema, {
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) async {
     final payload = await postJson(
       endpoint('/v1/chat/completions'),
-      <String, Object?>{
-        ..._completionsBody(prompt),
-        'response_format': <String, Object?>{
-          'type': 'json_schema',
-          'json_schema': <String, Object?>{
-            'name': 'dartvel_structured_output',
-            'strict': true,
-            'schema': DVJsonCodec.toJsonObject(schema),
+      withRequestOptions(
+        <String, Object?>{
+          ..._completionsBody(prompt),
+          'response_format': <String, Object?>{
+            'type': 'json_schema',
+            'json_schema': <String, Object?>{
+              'name': 'dartvel_structured_output',
+              'strict': true,
+              'schema': DVJsonCodec.toJsonObject(schema),
+            },
           },
         },
-      },
+        reasoning: reasoning,
+        extraBody: extraBody,
+      ),
     );
     return parseStructuredText(_firstChoiceContent(payload));
   }
@@ -918,22 +1149,26 @@ class OpenAIDVAIAdapter extends DVHttpAIAdapter {
     for (var turn = 0; turn < maxAgentIterations; turn++) {
       final payload = await postJson(
         endpoint('/v1/chat/completions'),
-        <String, Object?>{
-          'model': model,
-          'max_completion_tokens': maxOutputTokens,
-          'messages': messages,
-          'tools': <Object?>[
-            for (final tool in tools)
-              <String, Object?>{
-                'type': 'function',
-                'function': <String, Object?>{
-                  'name': tool.name,
-                  'description': tool.description,
-                  'parameters': tool.jsonSchema,
+        withRequestOptions(
+          <String, Object?>{
+            'model': model,
+            'max_completion_tokens': maxOutputTokens,
+            'messages': messages,
+            'tools': <Object?>[
+              for (final tool in tools)
+                <String, Object?>{
+                  'type': 'function',
+                  'function': <String, Object?>{
+                    'name': tool.name,
+                    'description': tool.description,
+                    'parameters': tool.jsonSchema,
+                  },
                 },
-              },
-          ],
-        },
+            ],
+          },
+          reasoning: request.reasoning,
+          extraBody: request.extraBody,
+        ),
       );
 
       final choices = readList(payload, 'choices');
@@ -1016,6 +1251,8 @@ class OpenRouterDVAIAdapter extends OpenAIDVAIAdapter {
     Uri? baseUrl,
     super.extraHeaders,
     super.send,
+    super.reasoning,
+    super.extraBody,
   }) : super(
           baseUrl: baseUrl ?? Uri.https('openrouter.ai', '/api'),
           embeddingModel: '',
@@ -1024,6 +1261,22 @@ class OpenRouterDVAIAdapter extends OpenAIDVAIAdapter {
 
   @override
   String get providerName => 'openrouter';
+
+  /// OpenRouter's unified `reasoning` object: `{enabled: false}`,
+  /// `{effort: <level>}` or `{max_tokens: n}`.
+  @override
+  Map<String, Object?> reasoningFields(DVAIReasoning reasoning) =>
+      <String, Object?>{
+        'reasoning': switch (reasoning) {
+          DVAIReasoningOff() => <String, Object?>{'enabled': false},
+          DVAIReasoningAtEffort(:final level) => <String, Object?>{
+              'effort': level.name,
+            },
+          DVAIReasoningBudget(:final tokens) => <String, Object?>{
+              'max_tokens': tokens,
+            },
+        },
+      };
 }
 
 // ---------------------------------------------------------------------------
@@ -1046,6 +1299,8 @@ class GeminiDVAIAdapter extends DVHttpAIAdapter {
     this.apiVersion = 'v1beta',
     Uri? baseUrl,
     super.send = dvSendAIHttpRequest,
+    super.reasoning,
+    super.extraBody,
   }) : super(
           baseUrl: baseUrl ?? Uri.https('generativelanguage.googleapis.com'),
         );
@@ -1058,16 +1313,44 @@ class GeminiDVAIAdapter extends DVHttpAIAdapter {
         'x-goog-api-key': apiKey,
       };
 
+  /// `generationConfig.thinkingConfig`: off is `thinkingBudget: 0`, effort
+  /// is `thinkingLevel` (Gemini 3 and later), a budget is `thinkingBudget`
+  /// (Gemini 2.5). A model that cannot honour the value answers with an error.
   @override
-  Future<String> chat(String prompt, {String provider = 'gemini'}) async {
+  Map<String, Object?> reasoningFields(DVAIReasoning reasoning) =>
+      <String, Object?>{
+        'generationConfig': <String, Object?>{
+          'thinkingConfig': switch (reasoning) {
+            DVAIReasoningOff() => <String, Object?>{'thinkingBudget': 0},
+            DVAIReasoningAtEffort(:final level) => <String, Object?>{
+                'thinkingLevel': level.name.toUpperCase(),
+              },
+            DVAIReasoningBudget(:final tokens) => <String, Object?>{
+                'thinkingBudget': tokens,
+              },
+          },
+        },
+      };
+
+  @override
+  Future<String> chat(
+    String prompt, {
+    String provider = 'gemini',
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) async {
     final payload = await postJson(
       _generateContent(model),
-      <String, Object?>{
-        'contents': _textContents(prompt),
-        'generationConfig': <String, Object?>{
-          'maxOutputTokens': maxOutputTokens,
+      withRequestOptions(
+        <String, Object?>{
+          'contents': _textContents(prompt),
+          'generationConfig': <String, Object?>{
+            'maxOutputTokens': maxOutputTokens,
+          },
         },
-      },
+        reasoning: reasoning,
+        extraBody: extraBody,
+      ),
     );
     return _firstCandidateText(payload);
   }
@@ -1075,18 +1358,24 @@ class GeminiDVAIAdapter extends DVHttpAIAdapter {
   @override
   Future<DVJsonObject> structuredOutput(
     String prompt,
-    DVJsonObject schema,
-  ) async {
+    DVJsonObject schema, {
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) async {
     final payload = await postJson(
       _generateContent(model),
-      <String, Object?>{
-        'contents': _textContents(prompt),
-        'generationConfig': <String, Object?>{
-          'maxOutputTokens': maxOutputTokens,
-          'responseMimeType': 'application/json',
-          'responseSchema': DVJsonCodec.toJsonObject(schema),
+      withRequestOptions(
+        <String, Object?>{
+          'contents': _textContents(prompt),
+          'generationConfig': <String, Object?>{
+            'maxOutputTokens': maxOutputTokens,
+            'responseMimeType': 'application/json',
+            'responseSchema': DVJsonCodec.toJsonObject(schema),
+          },
         },
-      },
+        reasoning: reasoning,
+        extraBody: extraBody,
+      ),
     );
     return parseStructuredText(_firstCandidateText(payload));
   }
@@ -1202,6 +1491,8 @@ class OllamaDVAIAdapter extends DVHttpAIAdapter {
     super.maxOutputTokens = 4096,
     Uri? baseUrl,
     super.send = dvSendAIHttpRequest,
+    super.reasoning,
+    super.extraBody,
   }) : super(
           baseUrl: baseUrl ?? Uri.parse('http://localhost:11434'),
           transcriptionModel: '',
@@ -1215,23 +1506,54 @@ class OllamaDVAIAdapter extends DVHttpAIAdapter {
       ? const <String, String>{}
       : <String, String>{'authorization': 'Bearer $apiKey'};
 
+  /// Ollama's `think`: `false` for off, the level name for an effort (only
+  /// some models, such as gpt-oss, take a level). Ollama has no token budget,
+  /// so a budget is not sent.
   @override
-  Future<String> chat(String prompt, {String provider = 'gemini'}) async {
-    final payload = await postJson(endpoint('/api/chat'), _chatBody(prompt));
+  Map<String, Object?> reasoningFields(DVAIReasoning reasoning) =>
+      switch (reasoning) {
+        DVAIReasoningOff() => const <String, Object?>{'think': false},
+        DVAIReasoningAtEffort(:final level) => <String, Object?>{
+            'think': level.name,
+          },
+        DVAIReasoningBudget() => const <String, Object?>{},
+      };
+
+  @override
+  Future<String> chat(
+    String prompt, {
+    String provider = 'gemini',
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) async {
+    final payload = await postJson(
+      endpoint('/api/chat'),
+      withRequestOptions(
+        _chatBody(prompt),
+        reasoning: reasoning,
+        extraBody: extraBody,
+      ),
+    );
     return readString(readMap(payload, 'message'), 'content');
   }
 
   @override
   Future<DVJsonObject> structuredOutput(
     String prompt,
-    DVJsonObject schema,
-  ) async {
+    DVJsonObject schema, {
+    DVAIReasoning? reasoning,
+    DVJsonObject extraBody = const <String, DVJsonValue>{},
+  }) async {
     final payload = await postJson(
       endpoint('/api/chat'),
-      <String, Object?>{
-        ..._chatBody(prompt),
-        'format': DVJsonCodec.toJsonObject(schema),
-      },
+      withRequestOptions(
+        <String, Object?>{
+          ..._chatBody(prompt),
+          'format': DVJsonCodec.toJsonObject(schema),
+        },
+        reasoning: reasoning,
+        extraBody: extraBody,
+      ),
     );
     return parseStructuredText(
       readString(readMap(payload, 'message'), 'content'),
