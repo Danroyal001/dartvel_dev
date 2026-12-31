@@ -148,9 +148,9 @@ const List<(String, String, String)> partial = <(String, String, String)>[
   (
     'Platform',
     'DV.Platform',
-    'Present: native bindings through FFI and jnigen, 69 on Linux and 63 on '
-        'Android, of 122 names. Absent: the iOS Swift shim has not been '
-        'compiled or run, and 20 of the 41 iOS bindings need it.',
+    'Present: native bindings through FFI and jnigen, 71 on Linux and 71 on '
+        'Android, of 129 names. Absent: the iOS Swift shim has not been '
+        'compiled or run, and 28 of the 49 iOS bindings need it.',
   ),
   (
     'Storage-Neutral Records',
@@ -550,9 +550,10 @@ const List<(String, String, String)> partial = <(String, String, String)>[
   (
     'App Store Deployment and Privacy Manifests',
     '`dartvel deploy --store`',
-    'Present: `dartvel deploy --store` publishes an App Bundle to Play through '
-        'its API, with store text and release notes from store/, and uploads an '
-        'IPA to App Store Connect with Xcode. Absent: generated privacy '
+    'Present: `dartvel deploy --store` publishes an App Bundle to Play and '
+        'uploads an IPA to App Store Connect. Play gets the store text and '
+        'release notes from store/ through its API; the IPA goes up with Xcode. '
+        'Absent: generated privacy '
         'manifests, App Store text, and an upload made from CI to a real store '
         'account.',
   ),
