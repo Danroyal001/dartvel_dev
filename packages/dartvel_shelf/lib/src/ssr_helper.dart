@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
-    show dvSitemapWithout, DVSiteAddress, DVSitemapSource, dvSitemapWithLive, DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry, DVImageVariants, DVStudioMediaLibrary;
+    show dvGuardedShellDocument, dvSignedInNavigation, dvSitemapWithout, DVSiteAddress, DVSitemapSource, dvSitemapWithLive, DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry, DVImageVariants, DVStudioMediaLibrary;
 import 'package:dartvel_core/dv.dart' show DV;
 import 'package:dartvel_core/dartvel.dart' show DVInterfaceText, dvWithDocumentForms, dvWithRequestSession;
 import 'package:dartvel_core/http.dart';
@@ -519,10 +519,28 @@ Future<Response> _fromManifest(
   // (keptInPlace): a reader who is signed in is not sent it.
   // The captured page, saying this visitor's values where the build drew the
   // capture answers' sample (capture_answers_serving.dart).
-  final DVRoutePage? capturedPage = routePage is Map ? await _sayingVisitors(req, manifest, DVRoutePage.fromJson(routePage.cast<String, Object?>())) : null;
-  final DVRoutePage? manifestPage = capturedPage != null && !(keptInPlace && !signedOut)
+  // A guarded route asked for by somebody signed in: the page the build
+  // captured with its stand-in session, saying this visitor's values (the
+  // session is read again as them too), or the app shell -- never the
+  // signed-out screen and never source text (guarded_capture.dart in
+  // dartvel_cli).
+  final bool signedInGuarded = guarded && !signedOut && matched != null;
+  final DVRoutePage? capturedPage = routePage is Map
+      ? await _sayingVisitors(req, manifest, DVRoutePage.fromJson(routePage.cast<String, Object?>()),
+          signedIn: signedInGuarded && !keptInPlace)
+      : null;
+  DVRoutePage? manifestPage = capturedPage != null && !(keptInPlace && !signedOut)
       ? capturedPage
       : null;
+  if (signedInGuarded && data == null && (manifestPage?.html?.trim().isEmpty ?? true)) {
+    manifestPage = _signedInShell(
+      routeMap,
+      pattern: matched.pattern,
+      path: pagePath,
+      route: route,
+      page: capturedPage ?? DVRoutePage(route: matched.pattern, title: title, siteUrl: pageSiteUrl, siteName: siteName),
+    );
+  }
   final bool notFoundPage = missing && data == null && manifestPage != null;
   // A form in the data's document is drawn with this request's parts: its
   // stamp, and what a refused post left (DVDocumentFormState).
@@ -547,17 +565,66 @@ Future<Response> _fromManifest(
   // A sign-in screen at a private address: nothing for a search engine to
   // keep, and the address's real content is not its to see.
   if (keptInPlace && signedOut) answer.headers.set('x-robots-tag', 'noindex, nofollow');
+  // Somebody's own page: no shared cache keeps it, and no browser stores it.
+  if (signedInGuarded) answer.headers.set('cache-control', 'private, no-store');
   return answer;
 }
 
 /// [page] saying [req]'s visitor's values: the manifest's capture answers
-/// read again as that visitor, and lined up with the sample's.
-Future<DVRoutePage> _sayingVisitors(Request req, Map<String, Object?> manifest, DVRoutePage page) async {
+/// read again as that visitor, and lined up with the sample's. [signedIn]
+/// (a guarded route's page, captured signed in) reads the session the build
+/// signed in with (`captureSession`) as the visitor too; a public page never
+/// asks who is reading it.
+Future<DVRoutePage> _sayingVisitors(Request req, Map<String, Object?> manifest, DVRoutePage page, {bool signedIn = false}) async {
+  if (!(page.html?.contains('data-dv-data') ?? false)) return page;
   final Object? sample = manifest['captureAnswers'];
-  if (sample is! Map || !(page.html?.contains('data-dv-data') ?? false)) return page;
-  final Map<String, Object?> answers = sample.cast<String, Object?>();
+  final Object? session = manifest['captureSession'];
+  final Map<String, Object?> answers = <String, Object?>{
+    if (sample is Map) ...sample.cast<String, Object?>(),
+    if (signedIn && session is Map) ...session.cast<String, Object?>(),
+  };
+  if (answers.isEmpty) return page;
   final Map<String, Object?>? read = await dvReadCaptureAnswers(req, answers);
   return read == null ? page : page.saying(answers, read);
+}
+
+/// The app shell a signed-in reader is sent for a guarded route with no page
+/// captured signed in: [page]'s head, with the signed-in pages of [routeMap]
+/// as links, the route's declared title and its description as the document
+/// (dvGuardedShellDocument), and no source text.
+DVRoutePage _signedInShell(
+  Map<String, Object?> routeMap, {
+  required String pattern,
+  required String path,
+  required Map<String, Object?>? route,
+  required DVRoutePage page,
+}) {
+  String? declared(Object? entry) {
+    if (entry is! Map) return null;
+    final Object? title = entry['title'];
+    if (title is String && title.trim().isNotEmpty) return title;
+    final Object? own = entry['page'];
+    return own is Map && own['title'] is String ? own['title']! as String : null;
+  }
+
+  final Map<String, String> titles = <String, String>{};
+  final List<String> guarded = <String>[];
+  routeMap.forEach((String key, Object? entry) {
+    if (entry is! Map || entry['guarded'] != true) return;
+    guarded.add(key);
+    final String? title = declared(entry);
+    if (title != null) titles[key] = title;
+  });
+  final Map<String, Object?> json = page.toJson()
+    ..['route'] = pattern
+    ..['html'] = dvGuardedShellDocument(
+      route: path,
+      title: declared(route) ?? page.title,
+      description: page.description,
+      navigation: dvSignedInNavigation(guarded: guarded, titles: titles),
+    )
+    ..['text'] = const <String>[];
+  return DVRoutePage.fromJson(json);
 }
 
 /// The page for [path] as three writes, the first before the data: the
