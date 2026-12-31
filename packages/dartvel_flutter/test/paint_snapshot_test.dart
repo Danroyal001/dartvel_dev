@@ -208,7 +208,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: Align(
         alignment: Alignment.topLeft,
-        child: SizedBox(width: 300, child: DVImageView(DVImage.asset('assets/hero.png'))),
+        child: SizedBox(width: 300, height: 200, child: DVImageView(DVImage.asset('assets/hero.png'))),
       ),
     ));
     tester.takeException();

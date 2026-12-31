@@ -14,6 +14,7 @@ import 'dart:math' show Point;
 import 'package:dartvel_cli/src/build/chrome_launch.dart';
 import 'package:dartvel_cli/src/build/native_splash.dart';
 import 'package:dartvel_core/dartvel.dart' show dvApplyPageHtml, dvFirstScreenId, dvSsrFirstLayout;
+import 'package:puppeteer/protocol/emulation.dart' as cdp;
 import 'package:puppeteer/puppeteer.dart';
 import 'package:test/test.dart';
 
@@ -304,7 +305,11 @@ String _picturePage() => dvApplyPageHtml(
 /// The picture the browser shows in the layer, and its box.
 Future<({String src, List<num> box})> _shown(int width, {required bool dark, double density = 1}) async {
   final Page page = await browser.newPage();
-  await page.emulateMediaFeatures(<MediaFeature>[MediaFeature.prefersColorsScheme(dark ? 'dark' : 'light')]);
+  // Through the protocol: puppeteer's MediaFeature.prefersColorsScheme sends
+  // a name Chrome does not have (see native_splash_browser_test.dart).
+  await page.devTools.emulation.setEmulatedMedia(features: <cdp.MediaFeature>[
+    cdp.MediaFeature(name: 'prefers-color-scheme', value: dark ? 'dark' : 'light'),
+  ]);
   await page.setViewport(DeviceViewport(width: width, height: 800, deviceScaleFactor: density));
   await page.goto('http://127.0.0.1:${server.port}/pictures', wait: Until.load);
   await page.waitForFunction('() => { const i = document.querySelector(".dvp img"); return i && i.complete && i.currentSrc; }');
