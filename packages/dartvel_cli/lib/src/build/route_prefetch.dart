@@ -24,7 +24,7 @@ import 'package:dartvel_core/dartvel.dart'
         dvWasmModulePreloads;
 import 'package:path/path.dart' as p;
 
-import 'capture_answers.dart' show DVCaptureAnswers;
+import 'guarded_capture.dart' show dvSignedInCaptureAnswers;
 import 'semantics_capture.dart' show dvSemanticsPathFor;
 import 'static_seo.dart' show dvStaticRoutePath;
 import 'web_renderer.dart' show dvBuildCompilesToWasm, dvBootstrapWasmEngines;
@@ -209,8 +209,9 @@ List<DVCapturedImage> dvReadCapturedImages(String projectRoot, String route) {
     final Object? json = jsonDecode(file.readAsStringSync());
     if (json is! List) return const <DVCapturedImage>[];
     // A picture the capture answers stood in for (a sample room's photo) is
-    // the sample's: no request's page preloads it.
-    final List<String> sampleIds = DVCaptureAnswers.load(projectRoot)?.ids ?? const <String>[];
+    // the sample's: no request's page preloads it. The stand-in session's
+    // ids too: a guarded page captured signed in drew its picture.
+    final List<String> sampleIds = dvSignedInCaptureAnswers(projectRoot).ids;
     return <DVCapturedImage>[
       for (final Object? entry in json)
         if (DVCapturedImage.fromJson(entry) case final DVCapturedImage image)

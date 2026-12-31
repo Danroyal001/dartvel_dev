@@ -93,6 +93,7 @@ String dvWebServerManifest({
   Map<String, String> signedOut = const <String, String>{},
   Set<String> uncached = const <String>{},
   Map<String, Object?> captureAnswers = const <String, Object?>{},
+  Map<String, Object?> captureSession = const <String, Object?>{},
   String? signIn,
   Map<String, DVConfiguredRedirectDeclaration> redirects = const <String, DVConfiguredRedirectDeclaration>{},
   DVImageVariants? images,
@@ -112,6 +113,10 @@ String dvWebServerManifest({
       // The capture answers the server reads again as each visitor, to say
       // their own values in the captured page (capture/answers.json).
       if (captureAnswers.isNotEmpty) 'captureAnswers': captureAnswers,
+      // The session the build signed its guarded captures in with: read again
+      // as each signed-in visitor, and only for a guarded route, so a public
+      // page is never aligned with who is asking (guarded_capture.dart).
+      if (captureSession.isNotEmpty) 'captureSession': captureSession,
       // dartvel.redirects, answered by the server before anything else.
       if (redirects.isNotEmpty)
         'redirects': <String, Object?>{
@@ -133,7 +138,9 @@ String dvWebServerManifest({
         for (final String route in routes)
           route: <String, Object?>{
             'title': titles[route],
-            'text': text[route] ?? const <String>[],
+            // None for a guarded route: its source literals (`canCreate`, `]}`)
+            // were served to signed-in readers as the page (guarded_capture.dart).
+            'text': guarded.contains(route) ? const <String>[] : text[route] ?? const <String>[],
             // `streaming: shell` sends a route's head before its data, and a
             // status cannot follow a 200. A guarded route's answer depends on
             // the request, so the server has to know before it sends

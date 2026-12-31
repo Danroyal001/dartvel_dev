@@ -23,6 +23,7 @@ import 'capture_answers.dart';
 import 'chrome_launch.dart';
 import 'capture_completeness.dart';
 import 'capture_deps.dart' show dvAppCodePathOf;
+import 'guarded_capture.dart' show dvKeepSignedInCapture, dvPublicCaptureAnswers, dvSignedInDataCalls;
 import 'route_prefetch.dart';
 import 'seo_cards.dart' show DVSeoCardInputs, DVSeoCardOutcome, dvCaptureSeoCard;
 import 'ssr_first_capture.dart' show dvCaptureLayout, dvLayoutCapturePathFor, dvSemanticsReadViewport;
@@ -205,11 +206,13 @@ String dvSemanticsPathFor(String projectRoot, String route) {
 /// Deletes what an earlier build captured for each of the [guarded] routes,
 /// and returns the files it removed.
 ///
-/// A guarded route is not captured -- the capturing browser has no session,
-/// so it would capture the sign-in page -- but a capture from before the route
-/// was guarded stayed on disk, and every later build rendered it into the
-/// page and the server's manifest: a signed-in reader was sent the screen as
-/// it looked on that old build, numbers and all.
+/// A guarded route is not captured signed out -- the capturing browser has no
+/// session, so it would capture the sign-in page -- but a capture from before
+/// the route was guarded stayed on disk, and every later build rendered it
+/// into the page and the server's manifest: a signed-in reader was sent the
+/// screen as it looked on that old build, numbers and all. Each build
+/// forgets them first; a web-server build then reads each guarded route again
+/// signed in as the stand-in session (guarded_capture.dart).
 List<String> dvForgetGuardedCaptures(String projectRoot, Iterable<String> guarded) {
   final List<String> removed = <String>[];
   for (final String route in guarded) {
@@ -421,6 +424,8 @@ Future<DVCaptureRun> dvCaptureSemantics({
   bool inApp = true,
   List<int> layoutWidths = const <int>[],
   DVSeoCardInputs? cards,
+  DVCaptureAnswers? answers,
+  bool signedIn = false,
 }) async {
   if (routes.isEmpty) {
     return const DVCaptureRun(captured: 0, browserAvailable: true);
@@ -450,7 +455,7 @@ Future<DVCaptureRun> dvCaptureSemantics({
   }
 
   final HttpServer server = await shelf_io.serve(
-    dvCaptureHandler(webRoot, answers: DVCaptureAnswers.load(projectRoot)),
+    dvCaptureHandler(webRoot, answers: answers ?? dvPublicCaptureAnswers(projectRoot)),
     InternetAddress.loopbackIPv4,
     0,
   );
@@ -530,6 +535,24 @@ Future<DVCaptureRun> dvCaptureSemantics({
           }
         }
 
+        // Signed in as the stand-in: kept only when this is the route's own
+        // page, drawn with its data (guarded_capture.dart). Anything else is
+        // written empty, and removed below with what it drew.
+        if (signedIn &&
+            !dvKeepSignedInCapture(
+              route: route,
+              landedAt: await page.evaluate<String>('() => location.pathname + location.search'),
+              unanswered: List<String>.of(tab.unanswered),
+            )) {
+          final List<String> calls = dvSignedInDataCalls(route, tab.unanswered);
+          final String why = calls.isEmpty
+              ? 'its guard sent the stand-in session elsewhere'
+              : 'nothing answered ${calls.join(', ')} (answer them in capture/answers.json)';
+          Logger.log('   ⚠ $route was not captured signed in: $why; '
+              'signed-in readers get the app shell there.');
+          File(dvSemanticsPathFor(projectRoot, route)).writeAsStringSync('[]');
+          return false;
+        }
         File(dvSemanticsPathFor(projectRoot, route)).writeAsStringSync(tree);
         // How it was drawn: the backend calls nothing answered, and the
         // headings that were there with no text, which the tree leaves out.
