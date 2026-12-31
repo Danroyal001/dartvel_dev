@@ -1,7 +1,6 @@
 // DV.Platform.biometrics.authenticate(reason:) hands the reason to the
 // platform prompt (Android's title, iOS's localizedReason), and a refusal
 // arrives as the DVBiometricException the binding threw, not a bare false.
-import 'package:dartvel_core/dartvel.dart' show DVBiometricException, DVBiometricFailure;
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
