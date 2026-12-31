@@ -33,9 +33,9 @@ Widget _docsDvLanguagePage(BuildContext context) => const DocsArticle(
         ]),
         DocsText(
           'The pages, backend functions and main file are .dv files. In an '
-          'existing project, add a .dv file anywhere under lib: dartvel '
-          'build, dartvel dev and dartvel routes turn it into Dart before '
-          'anything else, and dartvel dev reloads the app when you save it.',
+          'existing project, add a .dv file anywhere under lib: '
+          '`dartvel build`, `dartvel dev` and `dartvel routes` turn it into Dart '
+          'before anything else, and `dartvel dev` reloads the app when you save it.',
         ),
       ],
     ),
@@ -125,7 +125,7 @@ Widget _docsDvLanguagePage(BuildContext context) => const DocsArticle(
               'name. Dart imports a .dv library through its .dart file.',
           'A hand-written .dart file with the same name as a .dv file is an '
               'error, and is never overwritten.',
-          'To leave .dv, run dartvel dv to-dart: every .dv file is replaced '
+          'To leave .dv, run `dartvel dv to-dart`: every .dv file is replaced '
               'by its Dart.',
         ]),
       ],
@@ -135,14 +135,17 @@ Widget _docsDvLanguagePage(BuildContext context) => const DocsArticle(
       title: 'Your editor',
       children: <Widget>[
         DocsText(
-          'The VS Code extension highlights .dv files and, through dartvel '
-          'dv lsp, shows errors at .dv lines, hover, go to definition, '
+          'The VS Code extension highlights .dv files and, through '
+          '`dartvel dv lsp`, shows errors at .dv lines, hover, go to definition, '
           'references and completion. It is in tool/dv_vscode in the '
-          'Dartvel repository. Rename, code actions and formatting are not '
-          'there yet.',
+          'Dartvel repository: build the .vsix there and install it. Rename, '
+          'code actions and formatting are not there yet.',
         ),
         CodeBlock(<String>[
-          'code --install-extension dartvel-dv-0.1.0.vsix',
+          'cd tool/dv_vscode',
+          'npm install --no-audit --no-fund',
+          'npx --yes @vscode/vsce package',
+          'code --install-extension dartvel-dv-*.vsix',
           'dartvel dv analyze   # dart analyze, errors at .dv lines',
         ]),
       ],
