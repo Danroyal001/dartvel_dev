@@ -49,15 +49,31 @@ server replaces with the request's value). A request with no live session then g
   declared sign-in page (`dvSignInRoute`) carrying `from=<path and query>`;
 - and with no sign-in page either, `401` with the bare shell. The build lists the routes that end here.
 
-A request with a live session is not yet sent the screen it will see. The build's browser never opens a
-guarded route signed in (`dvRoutesToCapture` leaves them out), so the manifest holds no captured page for
-one: the server writes the route's title and the text found in its source as a plain heading and
-paragraphs, with no links, no layout navigation and none of the app's look, and the app replaces it when
-it takes over. This is the gap NEW_SPEC.md names under "Who is signed in, from the first frame" (the
-server-rendered HTML does not reflect the signed-in state). Nothing on the page changes it: a link with a
-tooltip, a `.tooltip()` modifier and a bare link all come out the same, because none of them is captured.
-On a public route a tooltip never removes a link's `<a href>` (`tooltip_around_link_semantics_test.dart`
-in dartvel_flutter).
+A request with a live session gets the page it will see, as a real document. The build opens each guarded
+route a second time, signed in as a stand-in session: the project's own `GET <api>/auth/session` answer in
+`capture/answers.json` (its fixture user), or the framework's (`Sample Person`, `dvStandInSession`). The
+page is captured as the app draws it for somebody signed in: its navigation, links, headings, text and
+theme, laid out SSR-first like every other page. Every word the stand-in's session and the project's
+capture answers say is marked as sample data and is never sent as it is. For each request the server reads
+the session and those answers again through the application, as that visitor (their cookies,
+authorization and host), and says that visitor's values in their place. When an answer fails, is slow or
+has no such field, the value is left out. The answer is `Cache-Control: private, no-store`, so no shared
+cache keeps one person's page and no browser stores it; the rendered-page cache never keeps a guarded
+route. A public page is never lined up with the session: `captureSession` in the manifest is read only for
+a guarded route.
+
+A capture is kept only when the page stayed on its route and every data call it made was answered (the
+framework's own calls, such as the session check, `/_dartvel/...` and `.../_dv/...`, do not count). A
+guard that still refuses the stand-in (a role, a policy) sends it somewhere else, and a page drawn while
+its data went unanswered would say "loading" or "could not be loaded" to a reader whose data is there; the
+build names those calls, to answer in `capture/answers.json`. Such a route, a guard that keeps signed-out
+visitors in place (its captured slot is their sign-in screen), and every guarded route of a static `web`
+build (one file serves everybody) get the app shell instead: the signed-in pages as links in a `Pages`
+navigation landmark, the route's declared title as its heading and its declared description, in the app's
+theme. Neither ever carries text scraped from the source; the manifest writes no `text` for a guarded
+route. The public capture never signs in, even when `capture/answers.json` answers the session. On any
+route a tooltip never removes a link's `<a href>` (`tooltip_around_link_semantics_test.dart` in
+dartvel_flutter).
 
 `dartvel dev --release` behaves the same: it answers every page through the binary's own pipeline
 (`dvServePage` in dartvel_shelf), so a page, a redirect, a refusal and the not-found page are the bytes the
