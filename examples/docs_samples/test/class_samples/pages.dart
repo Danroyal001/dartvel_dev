@@ -156,3 +156,16 @@ class const LaunchPage({super.key}) extends DVClassWidget {
   Widget build(BuildContext context) => const DVText('Launch week');
 }
 // docs:end
+
+// docs:start auth-sms-code-field-class
+@DVPage(title: 'Verify your number')
+class const VerifyPhonePage({super.key}) extends DVClassWidget {
+  @override
+  Widget build(BuildContext context) => DVBox.list([
+        const DVText('We texted you a code.'),
+        // Filled from the message where the phone or browser can, then
+        // submitted as Enter would.
+        DVText('').input(label: 'Code', kind: .smsCode, onSubmitted: () {}),
+      ]);
+}
+// docs:end
