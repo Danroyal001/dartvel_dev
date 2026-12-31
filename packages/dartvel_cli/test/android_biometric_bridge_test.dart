@@ -65,7 +65,9 @@ void main() {
       expect(java, contains('public void onAuthenticationError(int code, CharSequence detail)'));
       // One missed finger is not the end: the prompt stays up for another try.
       expect(java, contains('public void onAuthenticationFailed()'));
-      expect(java, contains('BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON'));
+      // The platform prompt has no NEGATIVE_BUTTON code (that is AndroidX's);
+      // its Cancel button is reported as the person cancelling.
+      expect(java, contains('BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED'));
       expect(java, contains('Build.VERSION.SDK_INT < 28'));
       expect(java, contains('$dvAndroidBiometricNoActivity'));
       expect(java, contains('$dvAndroidBiometricPromptThrew'));
