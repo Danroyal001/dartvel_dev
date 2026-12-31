@@ -8,6 +8,7 @@
 // places the server-rendered document's own text where the app draws it.
 import 'dart:convert';
 
+import 'package:dartvel_flutter/dartvel_flutter.dart' show DVImage, DVImageVariants, DVImageView;
 import 'package:dartvel_flutter/src/seo/paint_snapshot.dart';
 import 'package:dartvel_flutter/src/widgets/described_paint.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -193,6 +194,47 @@ void main() {
     expect(image['src'], 'https://example.com/a.png');
     expect(_rect(image), <double>[0, 0, 64, 32]);
     expect(image['fit'], 'cover');
+  });
+
+  // The first paint lists every copy of a picture drawn from a variant, so
+  // the browser picks the one its screen needs and the app asks for the same
+  // file at the handover (Tell Reels, 3.50.13: the 384 px copy everywhere).
+  testWidgets('a picture drawn from a variant lists every copy of it', (WidgetTester tester) async {
+    DVImageView.variants = const DVImageVariants(
+      widths: <int>[256, 384, 640, 1080],
+      assetWidths: <String, int>{'assets/assets/hero.png': 1200},
+    );
+    addTearDown(DVImageView.resetVariants);
+    await tester.pumpWidget(const MaterialApp(
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(width: 300, child: DVImageView(DVImage.asset('assets/hero.png'))),
+      ),
+    ));
+    tester.takeException();
+    final Map<String, Object?> image = _items(dvPaintSnapshot())
+        .firstWhere((Map<String, Object?> item) => item['k'] == 'i');
+    expect(image['src'], 'assets/_dartvel/img/384/assets/assets/hero.png');
+    expect(jsonDecode(jsonEncode(image['set'])), <Object?>[
+      <Object?>[256, 'assets/_dartvel/img/256/assets/assets/hero.png'],
+      <Object?>[384, 'assets/_dartvel/img/384/assets/assets/hero.png'],
+      <Object?>[640, 'assets/_dartvel/img/640/assets/assets/hero.png'],
+      <Object?>[1080, 'assets/_dartvel/img/1080/assets/assets/hero.png'],
+      <Object?>[1200, 'assets/assets/hero.png'],
+    ]);
+  });
+
+  testWidgets('a picture with no copies lists none', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: Image(image: AssetImage('assets/logo.png'), width: 10, height: 10),
+      ),
+    ));
+    tester.takeException();
+    final Map<String, Object?> image = _items(dvPaintSnapshot())
+        .firstWhere((Map<String, Object?> item) => item['k'] == 'i');
+    expect(image.containsKey('set'), isFalse);
   });
 
   testWidgets('an asset image is served from assets/', (WidgetTester tester) async {
