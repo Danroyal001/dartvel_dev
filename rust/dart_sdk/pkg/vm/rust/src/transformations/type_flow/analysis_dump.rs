@@ -510,6 +510,12 @@ impl DumpedAnalysisResults {
                 varByKey.insert((v.fileOffset - nodeKeyBase) as NodeKey, v.id);
             }
         });
+        self.resolveVariablesWith(varByKey);
+    }
+
+    /// [resolveVariables] with the variables by key already known (as
+    /// [applyKeys] finds them while it keys them).
+    pub fn resolveVariablesWith(&mut self, varByKey: HashMap<NodeKey, VarId>) {
         self.captured = self.capturedByKey.iter().filter_map(|(k, t)| varByKey.get(k).map(|v| (*v, t.clone()))).collect();
         self.unchecked = self
             .uncheckedByKey
@@ -573,9 +579,10 @@ impl DumpedAnalysisResults {
                     None => (0, None),
                     Some((n, args)) => (*n as usize, Some(args.iter().map(|t| self.convert(t)).collect())),
                 };
-                ConcreteType { cls: self.tfClass(*cls), kind: ConcreteKind::Class { numImmediateTypeArgs, typeArgs, attributes } }
+                ConcreteType { hashCache: Default::default(), cls: self.tfClass(*cls), kind: ConcreteKind::Class { numImmediateTypeArgs, typeArgs, attributes } }
             }
             DumpConcrete::Record { cls, depth, fieldTypes } => ConcreteType {
+                hashCache: Default::default(),
                 cls: self.tfClass(*cls),
                 kind: ConcreteKind::Record {
                     fieldTypes: fieldTypes.iter().map(|t| self.convert(t)).collect(),

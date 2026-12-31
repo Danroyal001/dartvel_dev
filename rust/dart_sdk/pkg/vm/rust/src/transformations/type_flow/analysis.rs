@@ -132,6 +132,10 @@ pub const defaultTFAConfiguration: TFAConfiguration = TFAConfiguration {
 };
 
 /// An insertion-ordered set of indices (Dart's `Set`, and `SmallSet`).
+/// Small sets (most invocations have a few dependents) are searched in
+/// their list; the hash index is built once the set grows past
+/// [OrderedSet::smallLimit]. Iteration is always the list, in insertion
+/// order.
 #[derive(Debug, Clone, Default)]
 pub struct OrderedSet {
     items: Vec<usize>,
@@ -139,7 +143,19 @@ pub struct OrderedSet {
 }
 
 impl OrderedSet {
+    const smallLimit: usize = 16;
+
     pub fn add(&mut self, item: usize) -> bool {
+        if self.items.len() < Self::smallLimit {
+            if self.items.contains(&item) {
+                return false;
+            }
+            self.items.push(item);
+            return true;
+        }
+        if self.index.is_empty() {
+            self.index.extend(self.items.iter().copied());
+        }
         if self.index.insert(item) {
             self.items.push(item);
             true
@@ -148,7 +164,11 @@ impl OrderedSet {
         }
     }
     pub fn contains(&self, item: usize) -> bool {
-        self.index.contains(&item)
+        if self.index.is_empty() {
+            self.items.contains(&item)
+        } else {
+            self.index.contains(&item)
+        }
     }
     pub fn len(&self) -> usize {
         self.items.len()
@@ -2897,6 +2917,19 @@ impl<'a> TypeFlowAnalysis<'a> {
 
     fn findInSummaries<T: Clone>(&self, node: super::summary::NodeId, pick: impl for<'s> Fn(&'s SideTables<'a>) -> &'s HashMap<super::summary::NodeId, (Rc<Summary<'a>>, T)>) -> Option<(Rc<Summary<'a>>, T)> {
         pick(&self.sideTables()).get(&node).cloned()
+    }
+
+    /// Whether [callSite], [explicitCast], [isTest] or [nullTest] would
+    /// answer for [node], without building the answers: one look in each
+    /// side table.
+    pub fn hasAnswerFor(&self, node: super::summary::NodeId) -> bool {
+        let t = self.sideTables();
+        if let Some((s, id)) = t.callSites.get(&node) {
+            if matches!(&s.st(*id).kind, StatementKind::Call { .. }) {
+                return true;
+            }
+        }
+        t.explicitCasts.contains_key(&node) || t.isTests.contains_key(&node) || t.nullTests.contains_key(&node)
     }
 
     /// `callSite(node)`.

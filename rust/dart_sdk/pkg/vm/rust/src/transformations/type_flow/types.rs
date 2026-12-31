@@ -370,6 +370,10 @@ pub enum ConcreteKind {
 pub struct ConcreteType {
     pub cls: Rc<TFClass>,
     pub kind: ConcreteKind,
+    /// [hashCode] once computed, plus one (0: not yet). A concrete type
+    /// never changes once made, and the invocation keys hash theirs on
+    /// every lookup.
+    pub hashCache: Cell<u64>,
 }
 
 impl PartialEq for ConcreteType {
@@ -440,6 +444,16 @@ impl ConcreteType {
 
     /// `hashCode`.
     pub fn hashCode(&self) -> i64 {
+        let cached = self.hashCache.get();
+        if cached != 0 {
+            return (cached - 1) as i64;
+        }
+        let hash = self.computeHashCode();
+        self.hashCache.set(hash as u64 + 1);
+        hash
+    }
+
+    fn computeHashCode(&self) -> i64 {
         match &self.kind {
             ConcreteKind::Class { numImmediateTypeArgs, typeArgs, attributes } => {
                 let mut hash = combineHashes(43, self.cls.hashCode());
@@ -489,6 +503,7 @@ impl ConcreteType {
                         return other.clone();
                     }
                     return ConcreteType {
+                        hashCache: Default::default(),
                         cls: self.cls.clone(),
                         kind: ConcreteKind::Class {
                             numImmediateTypeArgs: *numImmediateTypeArgs,
@@ -562,6 +577,7 @@ impl ConcreteType {
                     (None, None) => panic!("Null check operator used on a null value"),
                 };
                 Type::Concrete(Rc::new(ConcreteType {
+                    hashCache: Default::default(),
                     cls: self.cls.clone(),
                     kind: ConcreteKind::Class {
                         numImmediateTypeArgs: *numImmediateTypeArgs,
@@ -649,16 +665,42 @@ impl RuntimeType {
     }
 
     /// `hashCode`: upstream hashes the Dart type, by fields it does not fix
-    /// (class nodes hash by identity); this stands in with a hash of the
-    /// type's debug form (never printed, only compared).
+    /// (class nodes hash by identity); this stands in with a structural
+    /// hash of the type (never printed or iterated, only compared). It
+    /// used to hash the type's debug text, a string built per lookup.
     pub fn hashCode(&self) -> i64 {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        format!("{:?}", self.type_).hash(&mut hasher);
-        let mut hash = combineHashes(47, (hasher.finish() as i64) & kHashMask);
+        let mut hash = combineHashes(47, dartTypeHash(&self.type_));
         for i in 0..self.numImmediateTypeArgs {
             hash = combineHashes(hash, self.typeArgs.as_ref().unwrap()[i].hashCode());
         }
         hash
+    }
+}
+
+/// A hash of a [DartType] that agrees with its `==`: equal types hash
+/// equal. Function and record types hash by their shape only.
+fn dartTypeHash(t: &DartType) -> i64 {
+    fn all(types: &[DartType], seed: i64) -> i64 {
+        types.iter().fold(seed, |h, t| combineHashes(h, dartTypeHash(t)))
+    }
+    match t {
+        DartType::Never { nullability } => combineHashes(3, *nullability as i64),
+        DartType::Invalid => 5,
+        DartType::Dynamic => 7,
+        DartType::Void => 11,
+        DartType::Null => 13,
+        DartType::Interface { nullability, classReference, typeArguments } => {
+            all(typeArguments, combineHashes(combineHashes(17, *nullability as i64), *classReference as i64))
+        }
+        DartType::Function(f) => combineHashes(combineHashes(combineHashes(19, f.nullability as i64), f.positionalParameters.len() as i64), f.namedParameters.len() as i64),
+        DartType::Record(r) => combineHashes(combineHashes(combineHashes(23, r.nullability as i64), r.positional.len() as i64), r.named.len() as i64),
+        DartType::TypeParameter { declaredNullability, .. } => combineHashes(29, *declaredNullability as i64),
+        DartType::Intersection { left, right } => combineHashes(combineHashes(31, dartTypeHash(left)), dartTypeHash(right)),
+        DartType::Extension { declaredNullability, extensionTypeDeclarationReference, typeArguments, .. } => {
+            all(typeArguments, combineHashes(combineHashes(37, *declaredNullability as i64), *extensionTypeDeclarationReference as i64))
+        }
+        DartType::Typedef { nullability, typeArguments, .. } => all(typeArguments, combineHashes(41, *nullability as i64)),
+        DartType::FutureOr { declaredNullability, typeArgument } => combineHashes(combineHashes(43, *declaredNullability as i64), dartTypeHash(typeArgument)),
     }
 }
 
@@ -1280,6 +1322,7 @@ pub fn rawConcreteType(cls: &Rc<TFClass>) -> ConcreteType {
         Some(shape) => {
             let n = shape.numFields();
             ConcreteType {
+                hashCache: Default::default(),
                 cls: cls.clone(),
                 kind: ConcreteKind::Record {
                     fieldTypes: vec![nullableAnyType(); n],
@@ -1289,6 +1332,7 @@ pub fn rawConcreteType(cls: &Rc<TFClass>) -> ConcreteType {
             }
         }
         None => ConcreteType {
+            hashCache: Default::default(),
             cls: cls.clone(),
             kind: ConcreteKind::Class { numImmediateTypeArgs: 0, typeArgs: None, attributes: None },
         },
@@ -1309,6 +1353,7 @@ pub fn classConcreteTypeWith(
     attributes: Option<Rc<TypeAttributes>>,
 ) -> Type {
     Type::Concrete(Rc::new(ConcreteType {
+        hashCache: Default::default(),
         cls: cls.clone(),
         kind: ConcreteKind::Class { numImmediateTypeArgs: numTypeParameters, typeArgs: Some(typeArgs), attributes },
     }))
@@ -1326,6 +1371,7 @@ pub fn classConcreteType(cls: &Rc<TFClass>, typeArgs: Vec<Type>, attributes: Opt
 pub fn internedConstantConcreteType(cls: &Rc<TFClass>, constant: TFConstant, closure: Option<Closure>) -> Type {
     let attributes = cls.internAttributes(TypeAttributes { constant: Some(constant), closure });
     Type::Concrete(Rc::new(ConcreteType {
+        hashCache: Default::default(),
         cls: cls.clone(),
         kind: ConcreteKind::Class { numImmediateTypeArgs: 0, typeArgs: None, attributes: Some(attributes) },
     }))
@@ -1362,6 +1408,7 @@ fn closureForConstant(constant: &TFConstant, env: &Env) -> Option<Closure> {
 pub fn closureConcreteType(cls: &Rc<TFClass>, member: CnId, function: Option<(usize, String)>) -> Type {
     let attributes = cls.internAttributes(TypeAttributes { constant: None, closure: Some(Closure { member, function }) });
     Type::Concrete(Rc::new(ConcreteType {
+        hashCache: Default::default(),
         cls: cls.clone(),
         kind: ConcreteKind::Class { numImmediateTypeArgs: 0, typeArgs: None, attributes: Some(attributes) },
     }))
@@ -1400,7 +1447,7 @@ fn recordConcreteTypeOf(cls: &Rc<TFClass>, fieldTypes: Vec<Type>) -> ConcreteTyp
     if allNullableAny || maxFieldDepth >= maxRecordDepth {
         return rawConcreteType(cls);
     }
-    ConcreteType { cls: cls.clone(), kind: ConcreteKind::Record { fieldTypes, depth: maxFieldDepth + 1, isRaw: false } }
+    ConcreteType { hashCache: Default::default(), cls: cls.clone(), kind: ConcreteKind::Record { fieldTypes, depth: maxFieldDepth + 1, isRaw: false } }
 }
 
 /// `TFClass.recordConcreteType`.
