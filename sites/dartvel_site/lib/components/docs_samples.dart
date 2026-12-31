@@ -2537,6 +2537,12 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '\u0040DVModel(tenantScoped: true)',
     'class const _Invoice({required final String id, required final int totalCents});',
   ],
+  'tenancy-remove': <String>[
+    '// On the server, once the caller is known to be allowed to close it:',
+    'final int removed = await DV.Tenants.remove(\'acme\');',
+    '// Its rows in every tenant-scoped data model (modules too), its sessions',
+    '// and its Studio grants are gone; accounts stay, being the app\'s.',
+  ],
   'tenancy-scope': <String>[
     'final String tenant = DV.currentTenant; // \'default\' when nothing resolved one',
     '',
@@ -2824,6 +2830,13 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '    signIn: /sign-in',
     '  deletionGraceDays: 14',
   ],
+  'yaml-backup': <String>[
+    'backup:',
+    '  schedule: "0 3 * * *"   # every night at 03:00, server time',
+    '  keep: 14               # the newest 14 are kept',
+    '  max_age_days: 60       # and none older than 60 days',
+    '  files: uploads         # the folder DV.FileStorage keeps files in',
+  ],
   'yaml-cache': <String>[
     '',
     'cache:',
@@ -2843,6 +2856,14 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '    origins: [https://app.example.com]',
     '    allowCredentials: true',
     '    methods: [GET, POST]',
+  ],
+  'yaml-data-api': <String>[
+    'dataApi:',
+    '  enabled: true          # outside access: off unless you turn it on',
+    '  models:',
+    '    Article: { public: true }   # anyone may read, no key needed',
+    '    Product: { writes: true }   # a key with write access may change it',
+    '    Customer: true              # read with a key',
   ],
   'yaml-email-verification': <String>[
     'emailVerification: required   # off | optional (the default) | required',

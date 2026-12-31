@@ -259,6 +259,23 @@ dartvel:
     oauth: true
   # docs:end
 
+  # docs:start yaml-data-api
+  dataApi:
+    enabled: true          # outside access: off unless you turn it on
+    models:
+      Article: { public: true }   # anyone may read, no key needed
+      Product: { writes: true }   # a key with write access may change it
+      Customer: true              # read with a key
+  # docs:end
+
+  # docs:start yaml-backup
+  backup:
+    schedule: "0 3 * * *"   # every night at 03:00, server time
+    keep: 14               # the newest 14 are kept
+    max_age_days: 60       # and none older than 60 days
+    files: uploads         # the folder DV.FileStorage keeps files in
+  # docs:end
+
   # docs:start yaml-infra
   infra:
     production:
