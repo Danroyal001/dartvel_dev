@@ -54,6 +54,13 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
           '                  (defaults to "default")',
         ],
       ),
+      DocsCliCommand(
+        name: 'setup-code',
+        description: 'Print a fresh one-time code to claim Studio at <mount>/setup, when nobody owns it yet.',
+        options: <String>[
+          '    --database    The SQLite file the application uses, such as dartvel_data/data.db beside a web-server binary. Defaults to DATABASE_URL, then dartvel.database.',
+        ],
+      ),
     ],
   ),
   DocsCliCommand(
@@ -100,6 +107,59 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
           '                    (defaults to ".")',
           '    --chunk-size    Bytes per chunk. The default is under GitHub\'s 100 MB hard block.',
           '                    (defaults to "94371840")',
+        ],
+      ),
+    ],
+  ),
+  DocsCliCommand(
+    name: 'backup',
+    description: 'Back up and restore the application\'s database and files.',
+    subcommands: <DocsCliCommand>[
+      DocsCliCommand(
+        name: 'create',
+        description: 'Back up the database and every stored file now.',
+        options: <String>[
+          '    --database     The SQLite file to back up, when it is not the one dartvel.database names.',
+          '    --files        The folder DV.FileStorage keeps files in, when dartvel.backup.files does not say.',
+          '    --directory    Where backups are kept.',
+        ],
+      ),
+      DocsCliCommand(
+        name: 'list',
+        description: 'List the backups, newest first, and when one last restored cleanly.',
+        options: <String>[
+          '    --database     The SQLite file, when it is not the one dartvel.database names.',
+          '    --files        The folder DV.FileStorage keeps files in.',
+          '    --directory    Where backups are kept.',
+        ],
+      ),
+      DocsCliCommand(
+        name: 'prune',
+        description: 'Remove the backups dartvel.backup.keep and max_age_days no longer keep.',
+        options: <String>[
+          '    --database     The SQLite file, when it is not the one dartvel.database names.',
+          '    --files        The folder DV.FileStorage keeps files in.',
+          '    --directory    Where backups are kept.',
+        ],
+      ),
+      DocsCliCommand(
+        name: 'restore',
+        description: 'Put a backup back: restored beside the live data, checked, then switched in.',
+        options: <String>[
+          '    --yes           Restore without asking.',
+          '    --next-start    Stage the restore and let the server switch it in when it next starts, for a server that is running.',
+          '    --database      The SQLite file, when it is not the one dartvel.database names.',
+          '    --files         The folder DV.FileStorage keeps files in.',
+          '    --directory     Where backups are kept.',
+        ],
+      ),
+      DocsCliCommand(
+        name: 'verify',
+        description: 'Check every byte of a backup and restore its database into a throwaway copy.',
+        options: <String>[
+          '    --database     The SQLite file, when it is not the one dartvel.database names.',
+          '    --files        The folder DV.FileStorage keeps files in.',
+          '    --directory    Where backups are kept.',
         ],
       ),
     ],
@@ -316,9 +376,15 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
       '                      (defaults to on)',
       '    --[no-]ssr        Enable SSR/SSG features',
       '    --dv              Write the pages, backend functions and main file in .dv: Dart with data classes, union types, as? and optional semicolons. Each .dv file gets its .dart file beside it.',
+      '    --template        What to start from. Asked on an interactive terminal; app when there is none.',
+      '',
+      '          [app]       One page to build from, with a sample backend function.',
+      '          [site]      A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.',
+      '          [blank]     A page with only its title: no sample text, page states or backend functions.',
+      '',
       '    --project-name    The package name, when it should differ from the folder\'s. Lowercase with underscores, as `flutter create` requires.',
       '-o, --org             Your organisation, reverse-domain (digital.sigmadev). The application id becomes <org>.<project name>. Never com.example.',
-      '    --domain          Your organisation\'s web domain (sigmadev.digital); reversed into the organisation when --org is not given.',
+      '    --domain          Your organisation\'s web domain (sigmadev.digital); reversed into the organisation when --org is not given, and the production address, https://<domain>, the sitemap and canonical links use.',
       '    --dry-run         In an existing project: print the adoption plan; write nothing.',
       '-y, --yes             In an existing project: apply the adoption plan without asking.',
     ],
@@ -327,6 +393,15 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
     name: 'db',
     description: 'Manage the Dartvel database schemas, migrations, and seeding.',
     subcommands: <DocsCliCommand>[
+      DocsCliCommand(
+        name: 'backup',
+        description: 'Back up the database and every stored file now (the same as dartvel backup create).',
+        options: <String>[
+          '    --database     The SQLite file to back up, when it is not the one dartvel.database names.',
+          '    --files        The folder DV.FileStorage keeps files in, when dartvel.backup.files does not say.',
+          '    --directory    Where backups are kept.',
+        ],
+      ),
       DocsCliCommand(
         name: 'migrate',
         description: 'Run pending database schema migrations.',
@@ -353,6 +428,17 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
       DocsCliCommand(
         name: 'push',
         description: 'Push local schema changes directly to the database.',
+      ),
+      DocsCliCommand(
+        name: 'restore',
+        description: 'Put a backup back (the same as dartvel backup restore).',
+        options: <String>[
+          '    --yes           Restore without asking.',
+          '    --next-start    Stage the restore and let the server switch it in when it next starts.',
+          '    --database      The SQLite file, when it is not the one dartvel.database names.',
+          '    --files         The folder DV.FileStorage keeps files in.',
+          '    --directory     Where backups are kept.',
+        ],
       ),
       DocsCliCommand(
         name: 'seed',
@@ -613,14 +699,16 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
         name: 'check',
         description: 'Report drift, stopped services, failing certificate renewal and stale restores as DV-INFRA findings.',
         options: <String>[
-          '    --json    Print findings as JSON.',
+          '    --json     Print findings as JSON.',
+          '    --local    Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.',
         ],
       ),
       DocsCliCommand(
         name: 'plan',
         description: 'Show the steps that would converge each host on dartvel.infra.<env>.',
         options: <String>[
-          '    --out     Write the plan to this file for `provision --plan`.',
+          '    --out      Write the plan to this file for `provision --plan`.',
+          '    --local    Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.',
         ],
       ),
       DocsCliCommand(
@@ -629,6 +717,7 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
         options: <String>[
           '    --plan                   Apply this plan file, and only while it is still the plan.',
           '    --confirm-destructive    Apply steps that remove units, files or credentials without asking.',
+          '    --local                  Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.',
         ],
       ),
     ],
