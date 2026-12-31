@@ -244,30 +244,81 @@ pub fn snapshotOf(component: &Component) -> Component {
 
 /// [library], copied with its procedures' and constructors' bodies slimmed
 /// (one library at a time, so the whole tree is never copied at once).
+/// The full bodies are never copied: each member is built from its parts,
+/// the plain fields copied (`..*x` takes only `Copy` fields).
 fn slimLibrary(library: &Library) -> Library {
-    let mut copy = library.clone();
-    let slimFunction = |function: &mut FunctionNode| {
-        if let Some(body) = &mut function.body {
-            **body = slimBody(body);
-        }
-    };
-    for p in &mut copy.procedures {
-        slimFunction(&mut p.function);
-    }
-    for c in &mut copy.classes {
-        for p in &mut c.procedures {
-            slimFunction(&mut p.function);
-        }
-        for k in &mut c.constructors {
-            slimFunction(&mut k.function);
-        }
-    }
-    for e in &mut copy.extensionTypeDeclarations {
-        for p in &mut e.procedures {
-            slimFunction(&mut p.function);
+    fn function(f: &FunctionNode) -> FunctionNode {
+        FunctionNode {
+            typeParameters: f.typeParameters.clone(),
+            thisVariable: f.thisVariable.clone(),
+            positionalParameters: f.positionalParameters.clone(),
+            namedParameters: f.namedParameters.clone(),
+            returnType: f.returnType.clone(),
+            emittedValueType: f.emittedValueType.clone(),
+            redirectingFactoryTarget: f.redirectingFactoryTarget.clone(),
+            body: f.body.as_ref().map(|b| Box::new(slimBody(b))),
+            scope: f.scope.clone(),
+            capturedContexts: f.capturedContexts.clone(),
+            lazyBody: f.lazyBody.clone(),
+            ..*f
         }
     }
-    copy
+    fn procedure(p: &Procedure) -> Procedure {
+        Procedure {
+            annotations: p.annotations.clone(),
+            signatureType: p.signatureType.clone(),
+            function: function(&p.function),
+            ..*p
+        }
+    }
+    fn constructor(k: &Constructor) -> Constructor {
+        Constructor {
+            annotations: k.annotations.clone(),
+            function: function(&k.function),
+            initializers: k.initializers.clone(),
+            ..*k
+        }
+    }
+    Library {
+        problemsAsJson: library.problemsAsJson.clone(),
+        annotations: library.annotations.clone(),
+        dependencies: library.dependencies.clone(),
+        additionalExports: library.additionalExports.clone(),
+        parts: library.parts.clone(),
+        typedefs: library.typedefs.clone(),
+        classes: library
+            .classes
+            .iter()
+            .map(|c| Class {
+                annotations: c.annotations.clone(),
+                typeParameters: c.typeParameters.clone(),
+                supertype: c.supertype.clone(),
+                mixedInType: c.mixedInType.clone(),
+                implementedTypes: c.implementedTypes.clone(),
+                fields: c.fields.clone(),
+                constructors: c.constructors.iter().map(constructor).collect(),
+                procedures: c.procedures.iter().map(procedure).collect(),
+                ..*c
+            })
+            .collect(),
+        extensions: library.extensions.clone(),
+        extensionTypeDeclarations: library
+            .extensionTypeDeclarations
+            .iter()
+            .map(|e| ExtensionTypeDeclaration {
+                annotations: e.annotations.clone(),
+                typeParameters: e.typeParameters.clone(),
+                declaredRepresentationType: e.declaredRepresentationType.clone(),
+                implements: e.implements.clone(),
+                procedures: e.procedures.iter().map(procedure).collect(),
+                memberDescriptors: e.memberDescriptors.clone(),
+                ..*e
+            })
+            .collect(),
+        fields: library.fields.clone(),
+        procedures: library.procedures.iter().map(procedure).collect(),
+        ..*library
+    }
 }
 
 /// A block that declares what [body] declares: each variable (without its
