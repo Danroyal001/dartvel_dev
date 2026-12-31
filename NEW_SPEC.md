@@ -589,7 +589,14 @@ The table is the contract. Each row says which entries a target has, what
   had scrolled (the find runtime then scrolls the app there), moves focus
   off it, fades it out over 200 ms (none with reduced motion) and marks
   `<html data-dv-app>`, which puts it back in the clipped box for find,
-  crawlers and print. On by default since 3.47.11; with it off every page is byte for
+  crawlers and print. A picture of the layer the app draws differently in a
+  dark scheme is a `<picture>` whose `<source media="(prefers-color-scheme:dark)">`
+  carries the dark one (never a CSS `content` swap on the image, which fetched
+  the light one first); a picture drawn from an
+  image variant lists its copies (`set` in the paint snapshot) as `srcset`,
+  from the copy the narrowest screen needs to the one a 3x screen needs at
+  its widest box, with a `sizes` that follows its box at every width. A
+  row's picture, filled per request, stays one plain image. On by default since 3.47.11; with it off every page is byte for
   byte what it was.
   Its fields are real inputs over the boxes the app paints for them, typable
   from the first paint. Just before the app says it has drawn, it carries
@@ -7646,6 +7653,35 @@ Tool generation:
 - Projects may set `dartvel.ai.exposeBackendFunctionsAsTools: true` in
   `pubspec.yaml` to expose backend functions as tools. Add `@DVAIHidden()` to
   a backend function that must remain private under that mode.
+
+Reasoning and extra request fields:
+- `DVAIReasoning` is a typed, provider-neutral setting: `.off()`,
+  `.effort(DVAIReasoningEffort.low | medium | high)` and `.maxTokens(n)`
+  (`n > 0`, refused with `ArgumentError` before anything is sent). It is set on
+  an HTTP adapter (`reasoning:`) and overridden per call (`chat`,
+  `structuredOutput`, `DVAIAgentRequest`, and `DV.AI.chat`/`structuredOutput`,
+  which pass it to the configured adapter). A call's setting wins.
+- Each adapter maps it to the provider's real field: OpenRouter
+  `reasoning: {enabled: false | effort | max_tokens}`; OpenAI
+  `reasoning_effort` (`none` for off); Anthropic `thinking: {type: disabled}`,
+  `output_config.effort`, `thinking: {type: enabled, budget_tokens}`; Gemini
+  `generationConfig.thinkingConfig` (`thinkingBudget: 0` for off,
+  `thinkingLevel`, `thinkingBudget`); Ollama `think` (`false` or the level).
+  Where a provider has no such control (a token budget on OpenAI and Ollama,
+  anything on `LocalDVAIAdapter` or a custom adapter) the setting is not sent.
+  A model that refuses a value answers with an error, surfaced as
+  `DVAIProviderException`; there is no silent fallback.
+- The default is no setting: nothing is sent, the model's own default applies,
+  and existing applications behave as before. Docs point out that `off()` is
+  the cheap choice for translation and plain text work (measured 6 to 10 times
+  cheaper on `deepseek/deepseek-v4.1-flash`, where default reasoning was 2,537
+  of 2,765 output tokens).
+- `extraBody` (a typed `DVJsonObject`, never an untyped map) on the adapter
+  and per call adds provider fields Dartvel does not model yet. It only fills
+  in: a field the adapter sets (model, messages, token limit, tools,
+  structured-output format, the typed reasoning field) is never replaced, and
+  nested objects merge key by key. A call's `extraBody` wins over the
+  adapter's.
 
 ## A tool that spends money asks first
 

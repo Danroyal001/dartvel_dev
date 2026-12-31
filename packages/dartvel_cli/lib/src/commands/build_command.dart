@@ -127,6 +127,7 @@ import '../build/capture_deps.dart';
 import '../build/chrome_launch.dart' show dvSystemChrome, dvNewestCachedChrome;
 import 'package:puppeteer/puppeteer.dart' as puppeteer show puppeteer;
 import '../build/android_gradle_speed.dart';
+import '../build/android_biometric_bridge.dart';
 import '../build/android_sms_code_bridge.dart';
 import '../generators/backend_generator.dart' show dvServerOptions;
 import '../build/web_renderer.dart';
@@ -1404,6 +1405,7 @@ class BuildCommand extends Command<void> {
       _writeAndroidCaptureBridge(_projectRoot);
       _writeAndroidMedia(_projectRoot);
       _writeAndroidSmsCode(_projectRoot);
+      _writeAndroidBiometrics(_projectRoot);
       // A target riding on this pipeline may leave a step out; what an
       // earlier build wrote for it then comes back out of the shared project.
       final Map<DVPlatformStep, String> leftOut =
@@ -3190,6 +3192,25 @@ class BuildCommand extends Command<void> {
               : 'ExoPlayer',
         if (usage.camera) 'CameraX',
       ].join(' and ')} for the code under lib/.');
+    }
+  }
+
+  /// The fingerprint or face prompt on Android: the DartvelBiometrics bridge
+  /// behind DV.Platform.biometrics.authenticate(), for code that uses
+  /// biometrics or a pubspec that declares the permission (the rule that
+  /// declares USE_BIOMETRIC). Removed again when that stops being true.
+  void _writeAndroidBiometrics(String root) {
+    final bool wanted = dvAndroidBiometricBridgeWanted(
+      sources: _libSources(root),
+      declared: dvAndroidRequestedPermissions(_dartvelSection(root)),
+    );
+    final File bridge = File(p.join(root, dvAndroidBiometricBridgePath));
+    if (wanted) {
+      bridge.parent.createSync(recursive: true);
+      bridge.writeAsStringSync(dvAndroidBiometricBridgeSource());
+      Logger.log('   Fingerprint or face: the platform BiometricPrompt bridge written.');
+    } else if (bridge.existsSync()) {
+      bridge.deleteSync();
     }
   }
 

@@ -402,6 +402,14 @@ semantics host. `dvSsrFirstLayout` keeps the document as it is and places
 its text, links and fields at those boxes, in the app's fonts (the
 FontManifest files, `font-display:swap`) and colours, over an
 `aria-hidden` layer for surfaces, borders, shadows, images and icons.
+A picture the app draws differently in a dark scheme is written as
+`<picture>` with the dark one in a `<source media="(prefers-color-scheme:dark)">`,
+so only the picture for the scheme is fetched; a picture drawn from an image
+variant carries `srcset` (its copies, from what the narrowest screen needs to
+what a 3x screen needs at its widest box) and `sizes` (its box width at each
+screen width, as the stylesheet places it), so the browser fetches the copy
+the app asks for at the handover (Tell Reels, 3.50.13: the 384 px copy on
+every screen, and the light screenshot in dark mode).
 Between two captured widths every box moves linearly; what is on screen at
 one width and not the next switches at the midpoint. The rules for the first
 two screens come first; the rest are in a second stylesheet after the

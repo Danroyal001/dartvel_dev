@@ -59,3 +59,23 @@ Future<String?> summariseWithBudget(String body, String ticketId) async {
   // docs:end
   return summary;
 }
+
+Future<void> translateCheaply(String paragraph, String clause) async {
+  // docs:start ai-reasoning
+  final OpenRouterDVAIAdapter translator = OpenRouterDVAIAdapter(
+    apiKey: DV.Secrets.get('OPENROUTER_API_KEY'),
+    model: 'deepseek/deepseek-v4.1-flash',
+    reasoning: const DVAIReasoning.off(),
+  );
+
+  // No thinking tokens: a fraction of the cost for plain translation.
+  final String pidgin = await translator.chat('Translate to Pidgin: $paragraph');
+
+  // One call that needs more thought asks for it.
+  final String review = await translator.chat(
+    'Check this contract clause: $clause',
+    reasoning: const DVAIReasoning.effort(DVAIReasoningEffort.high),
+  );
+  // docs:end
+  DV.log('$pidgin $review');
+}

@@ -115,7 +115,9 @@ Widget _termsPage(BuildContext context) => const SiteScroll(<Widget>[
       Body(
         'To cancel, email info@sigmadev.digital from the address on your '
         'account. A plan does not renew by itself, so you are not charged '
-        'again unless you pay again.',
+        'again unless you pay again. To close your account yourself, sign '
+        'in to Dartvel Cloud, open Settings and choose Delete my account. '
+        'That takes your hosted apps offline at once.',
       ),
       Body(
         'To ask for a refund, email info@sigmadev.digital with the date and '

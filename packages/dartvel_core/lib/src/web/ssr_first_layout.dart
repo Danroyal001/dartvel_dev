@@ -33,6 +33,8 @@ library;
 import 'dart:convert';
 import 'dart:math' as math;
 
+import '../media/image_variants.dart' show dvImageVariantOf;
+
 /// One font file of a family the app draws with: its URL under the web root
 /// (from FontManifest.json), and the weight and style it declares.
 class DVLayoutFont {
@@ -1846,6 +1848,64 @@ class _Layout {
         null => '',
       };
 
+  /// Each picture of the layer: every copy of it, and the picture the app
+  /// draws in a dark scheme when it draws another one there (a widget
+  /// choosing its asset by the theme's brightness). Null to write the
+  /// picture as it always was, with its `src` alone.
+  final Map<_Node, _Picture?> _pictures = <_Node, _Picture?>{};
+
+  _Picture? _picture(_Node node) => _pictures.putIfAbsent(node, () => _pictureOf(node));
+
+  _Picture? _pictureOf(_Node node) {
+    // A row's picture is the request's (@src, page_rows.dart): copies of
+    // the capture's own would show the sample's.
+    if (node.kind != 'image' || _pieceRows.containsKey(node)) return null;
+    final List<double> drawn = <double>[
+      for (final _Item item in node.items.values) item.rect[2],
+    ];
+    if (drawn.isEmpty) return null;
+    final double narrowest = drawn.reduce(math.min);
+    final double widest = drawn.reduce(math.max);
+    final _Copies? light = _copiesOf(node.items.values, narrowest, widest);
+    if (light == null) return null;
+    final List<_Item> darkItems = <_Item>[
+      for (final _Item item in node.items.values)
+        if (item.dark != null) item.dark!,
+    ];
+    final _Copies? dark = darkItems.isEmpty ? null : _copiesOf(darkItems, narrowest, widest);
+    final bool darkDiffers = dark != null && dark.picture != light.picture;
+    if (!light.described && !darkDiffers) return null;
+    return _Picture(
+      light: light.srcset,
+      lightDescribed: light.described,
+      dark: darkDiffers ? dark.srcset : null,
+      darkDescribed: darkDiffers && dark.described,
+      sizes: _sizes(node),
+    );
+  }
+
+  /// How wide [node] is drawn at each screen width, as the stylesheet places
+  /// it: a `sizes` the browser picks a copy from.
+  String _sizes(_Node node) {
+    final List<(double, String)> steps = <(double, String)>[];
+    for (final ({double from, int a, int b, int near}) range in _ranges) {
+      final (List<double>, bool)? near = _boxAt(node, range.near);
+      if (near == null) continue;
+      final (List<double>, bool)? a = _boxAt(node, range.a);
+      final (List<double>, bool)? b = _boxAt(node, range.b);
+      final String width = a != null && b != null && range.a != range.b
+          ? _linear(widths[range.a].width, a.$1[2], widths[range.b].width, b.$1[2])
+          : '${_num(near.$1[2])}px';
+      if (steps.isNotEmpty && steps.last.$2 == width) continue;
+      steps.add((range.from, width));
+    }
+    if (steps.isEmpty) return '100vw';
+    return <String>[
+      for (int index = steps.length - 1; index >= 0; index--)
+        index == 0 ? steps[index].$2 : '(min-width:${_num(steps[index].$1)}px) ${steps[index].$2}',
+    ].join(', ');
+  }
+
   String _layerHtml() {
     if (layer.isEmpty) return '';
     final StringBuffer out = StringBuffer(
@@ -1858,10 +1918,23 @@ class _Layout {
           (MapEntry<int, _Item> entry) =>
               entry.value.rect[1] > widths[entry.key].height,
         );
-        out.write(
-          '<img id="${node.id}"${_moduleMark(node)} src="${_attribute.convert(_safeSource(first.json['src'])!)}" alt=""'
-          ' decoding="async"${belowFold ? ' loading="lazy"' : ''}>',
-        );
+        final _Picture? picture = _picture(node);
+        final String sizes = picture == null ? '' : ' sizes="${_attribute.convert(picture.sizes)}"';
+        final String image =
+            '<img id="${node.id}"${_moduleMark(node)} src="${_attribute.convert(_safeSource(first.json['src'])!)}"'
+            '${picture != null && picture.lightDescribed ? ' srcset="${_attribute.convert(picture.light)}"$sizes' : ''}'
+            ' alt="" decoding="async"${belowFold ? ' loading="lazy"' : ''}>';
+        final String? dark = picture?.dark;
+        if (dark == null) {
+          out.write(image);
+        } else {
+          // The picture the app draws in a dark scheme: chosen by the
+          // browser, in every browser, and the only one it fetches there.
+          out.write(
+            '<picture><source media="(prefers-color-scheme:dark)" srcset="${_attribute.convert(dark)}"'
+            '${picture!.darkDescribed ? sizes : ''}>$image</picture>',
+          );
+        }
       } else {
         out.write('<i id="${node.id}"${_moduleMark(node)}></i>');
       }
@@ -1944,6 +2017,12 @@ class _Layout {
       ..write(
         '.dvl .dvp>*{position:absolute;left:-99999px;display:block;box-sizing:border-box;margin:0}',
       )
+      // A picture with a second one for a dark scheme takes no box: its
+      // image is placed as any other.
+      ..write(layer.any((_Node node) => _picture(node)?.dark != null)
+          ? '.dvl .dvp>picture{display:contents}'
+              '.dvl .dvp>picture>img{position:absolute;left:-99999px;display:block;box-sizing:border-box;margin:0}'
+          : '')
       ..write(
         '.dvl [id^=dvr]{position:absolute;left:-99999px;display:block;margin:0;box-sizing:border-box;'
         'overflow-wrap:break-word;text-decoration:none}',
@@ -2631,6 +2710,7 @@ class _Layout {
         final String darkStyle = _boxStyle(dark);
         return lightStyle == darkStyle ? '' : darkStyle;
       case 'image':
+        if (_picture(node)?.dark != null) return '';
         final String? source = _safeSource(dark.json['src']);
         return source == null || source == _safeSource(light.json['src'])
             ? ''
@@ -3408,4 +3488,84 @@ String? dvSsrFirstThemeFromPages(
       '@media screen and (scripting:enabled){html:not([data-dv-app]):not([data-dv-plain]){$gated}}'
       // With scripting off: the reading column's fields and buttons.
       '${_themeControlsCss(layout, fields, buttons)}';
+}
+
+/// A picture of the layer as the first paint writes it ([_Layout._picture]).
+class _Picture {
+  const _Picture({
+    required this.light,
+    required this.lightDescribed,
+    required this.dark,
+    required this.darkDescribed,
+    required this.sizes,
+  });
+
+  /// The `srcset` of the picture: its copies with their widths when
+  /// [lightDescribed], otherwise its one address.
+  final String light;
+  final bool lightDescribed;
+
+  /// The same for the picture the app draws in a dark scheme, when it draws
+  /// another one there.
+  final String? dark;
+  final bool darkDescribed;
+
+  /// How wide it is drawn at each screen width.
+  final String sizes;
+}
+
+/// The copies of one picture, read off the items that draw it.
+class _Copies {
+  const _Copies(this.picture, this.srcset, {required this.described});
+
+  /// The picture they are copies of: its own address.
+  final String picture;
+  final String srcset;
+
+  /// Whether [srcset] lists copies with their widths, not one address.
+  final bool described;
+}
+
+/// The copies of the picture [items] draw (the same picture at each
+/// captured width): each copy the app drew (a variant, whose width its
+/// address says) and each it listed (`set`), from the one a screen
+/// [narrowest] wide needs to the one a screen three device pixels to the
+/// pixel needs where it is drawn [widest] wide. Null when the items draw
+/// different pictures, or none the page may show.
+_Copies? _copiesOf(Iterable<_Item> items, double narrowest, double widest) {
+  String? picture;
+  String? address;
+  final Map<int, String> copies = <int, String>{};
+  for (final _Item item in items) {
+    final String? source = _safeSource(item.json['src']);
+    if (source == null) return null;
+    final ({String src, int width})? variant = dvImageVariantOf(source);
+    final String own = variant?.src ?? source;
+    if (picture != null && picture != own) return null;
+    picture = own;
+    address ??= source;
+    if (variant != null) copies[variant.width] = source;
+    final Object? listed = item.json['set'];
+    if (variant != null && listed is List) {
+      for (final Object? copy in listed) {
+        if (copy is! List || copy.length != 2 || copy[0] is! num || copy[1] is! String) continue;
+        final String? url = _safeSource(copy[1]);
+        final int width = (copy[0]! as num).toInt();
+        if (url != null && width > 0) copies[width] = url;
+      }
+    }
+  }
+  if (picture == null || address == null) return null;
+  final List<int> sorted = copies.keys.toList()..sort();
+  int from = sorted.indexWhere((int width) => width >= narrowest);
+  if (from < 0) from = sorted.length - 1;
+  int to = sorted.indexWhere((int width) => width >= widest * 3);
+  if (to < 0) to = sorted.length - 1;
+  final List<int> kept = from < 0 ? const <int>[] : sorted.sublist(from, math.max(from, to) + 1);
+  if (kept.length < 2) return _Copies(picture, address, described: false);
+  return _Copies(
+    picture,
+    <String>[for (final int width in kept) '${copies[width]} ${width}w'].join(', '),
+    described: true,
+  );
 }

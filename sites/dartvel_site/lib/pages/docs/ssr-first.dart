@@ -63,6 +63,11 @@ Widget _docsSsrFirstPage(BuildContext context) => const DocsArticle(
               'and colours, over a layer that draws surfaces, borders, '
               'shadows, images and icons. Between two captured widths '
               'each box moves in a straight line.',
+          'A picture your app chooses by theme is written with both '
+              'versions, so a dark screen shows the dark one from the '
+              'first paint. A resized picture lists every size it comes '
+              'in, so each screen downloads the size it shows, the same '
+              'file the app uses once it takes over.',
           'Only what your app scrolls scrolls. A header, a bottom bar or a '
               'side rail that your layout keeps outside the page area stays '
               'fixed, and the page scrolls under it and ends above the bar, '
