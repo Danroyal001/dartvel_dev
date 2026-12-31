@@ -422,6 +422,7 @@ export 'src/web/csp_sources.dart';
 export 'src/web/document_slots.dart';
 export 'src/web/minify.dart';
 export 'src/web/route_page.dart';
+export 'src/web/guarded_page.dart';
 export 'src/web/module_marks.dart' show dvModuleMarkAttribute, dvWithoutModules, dvWithoutSwitchedOffModules, dvWithOffModulesMarked;
 export 'src/web/site_pages.dart';
 export 'src/web/sitemap_read.dart';
