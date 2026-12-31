@@ -212,7 +212,7 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
           'pubspec.yaml whenever it declares that key, so one added to build '
           'against a local Dartvel drops every override your app declared, '
           'and pub resolves those packages as if they were never pinned. '
-          'dartvel build, dartvel dev and dartvel doctor name the ones it '
+          '`dartvel build`, `dartvel dev` and `dartvel doctor` name the ones it '
           'leaves out, as pubspec.yaml declares them, before anything is '
           'resolved. Copy them into the file to keep them.',
         ),

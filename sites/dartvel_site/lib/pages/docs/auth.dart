@@ -198,7 +198,7 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                   'page filled in is kept when the app takes over.',
               'The Android app reads it with the SMS User Consent API: Android '
                   'shows the one message and asks whether the app may read it. '
-                  'No SMS permission. dartvel build android adds it for code '
+                  'No SMS permission. `dartvel build android` adds it for code '
                   'that asks for a texted code.',
               'iPhone, iPad and Safari offer the code from Messages above the '
                   'keyboard, which every code field already allows. Nothing to '
