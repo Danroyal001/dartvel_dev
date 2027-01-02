@@ -8,7 +8,7 @@ and the reader's guide is https://dartvel.dev/docs/dev-client#preview.
 Build it once for the device:
 
 ```bash
-dartvel build apk --no-tree-shake-icons      # a phone, release build
+dartvel build android --no-tree-shake-icons  # a phone, release build
 dartvel build linux --no-tree-shake-icons    # or macos, windows
 dartvel build web                            # any browser
 ```

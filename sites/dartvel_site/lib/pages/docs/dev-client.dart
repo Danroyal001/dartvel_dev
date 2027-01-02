@@ -72,7 +72,7 @@ Widget _docsDevClientPage(BuildContext context) => const DocsArticle(
                 'every platform Dartvel builds for.'),
             DocsShell(<String>[
               'cd apps/dartvel_preview',
-              'dartvel build apk --no-tree-shake-icons',
+              'dartvel build android --no-tree-shake-icons',
               'dartvel build linux --no-tree-shake-icons',
               'dartvel build web',
             ]),
