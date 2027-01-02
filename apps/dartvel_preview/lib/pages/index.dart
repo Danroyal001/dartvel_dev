@@ -12,7 +12,11 @@ Widget _indexPage(BuildContext context) {
       ? 'Run dartvel dev in a project on the same network and scan the '
           'Dartvel Preview code it prints, or paste its link. This app '
           'restarts into the project, and every save reloads it.'
-      : previewShowsWeb
+      : previewInterprets
+          ? 'Run dartvel dev in a project on the same network and paste the '
+              'Dartvel Preview link it prints. The project\'s pages run here '
+              'without a build, and every save reloads them.'
+          : previewShowsWeb
           ? 'Run dartvel dev -d web-server in a project on the same network '
               'and paste the Dartvel Preview link it prints. The project\'s '
               'web build opens here.'

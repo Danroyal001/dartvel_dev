@@ -17,6 +17,10 @@ bool get previewRunsCode =>
 /// A native Preview has no web view: the web build opens in the browser.
 bool get previewShowsWeb => false;
 
+/// Every native build carries the interpreter, release builds included: a
+/// project's pages arrive as bytecode from dartvel dev and run here.
+bool get previewInterprets => true;
+
 /// The class `dartvel build android --profile development` writes.
 const String _androidClient = 'dev/dartvel/devclient/DartvelDevClient';
 

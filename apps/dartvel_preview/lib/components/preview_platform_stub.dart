@@ -7,6 +7,9 @@ bool get previewRunsCode => false;
 /// Whether this Preview can show a project's web build inside itself.
 bool get previewShowsWeb => false;
 
+/// No interpreter where there is no native build to carry it.
+bool get previewInterprets => false;
+
 /// Hands [pairing] to the development build's tunnel. Returns what happens
 /// next, for the reader.
 Future<String> previewPair(Uri pairing) async =>

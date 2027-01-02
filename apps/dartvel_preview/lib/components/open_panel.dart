@@ -13,6 +13,8 @@ class const PreviewOpenPanel({
   super.key,
   final bool? runsCode,
   final bool? showsWeb,
+  final bool? interprets,
+  final void Function(Uri pairing)? interpret,
   final Future<String> Function(Uri pairing)? pair,
 }) extends StatefulWidget {
   @override
@@ -27,6 +29,7 @@ class _PreviewOpenPanelState extends State<PreviewOpenPanel> {
 
   bool get _runsCode => widget.runsCode ?? previewRunsCode;
   bool get _showsWeb => widget.showsWeb ?? previewShowsWeb;
+  bool get _interprets => widget.interprets ?? previewInterprets;
 
   @override
   void initState() {
@@ -58,7 +61,8 @@ class _PreviewOpenPanelState extends State<PreviewOpenPanel> {
       return;
     }
     final PreviewDecision decision =
-        previewDecide(link, runsCode: _runsCode, showsWeb: _showsWeb);
+        previewDecide(link,
+        runsCode: _runsCode, showsWeb: _showsWeb, interprets: _interprets);
     setState(() {
       _error = null;
       _browserUrl = null;
@@ -70,6 +74,15 @@ class _PreviewOpenPanelState extends State<PreviewOpenPanel> {
         final String next =
             await (widget.pair ?? previewPair)(decision.url!);
         if (mounted) setState(() => _status = next);
+      case PreviewAction.interpret:
+        final void Function(Uri pairing)? interpret = widget.interpret;
+        if (interpret != null) {
+          interpret(decision.url!);
+        } else if (mounted) {
+          context.go(DVRoutes.run
+              .withQuery(<String, String>{'link': text.trim()})
+              .path);
+        }
       case PreviewAction.showWeb:
         if (!mounted) return;
         context.go(DVRoutes.frame
