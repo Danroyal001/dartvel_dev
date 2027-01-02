@@ -14838,7 +14838,8 @@ It carries up to two ways in, and Preview uses the one its build can:
 |---|---|
 | A development build on Android, macOS, Linux or Windows | Preview hands the `pair` link to its tunnel. `dartvel dev` attaches, and the pairing hot restart replaces Preview's own program with the project's development entrypoint, compiled from the project's sources and assets. Every save after that is a hot reload |
 | A web build, in a browser | Preview shows the `web` address, the project's web build on the network, in a frame |
-| A profile or release build | Preview shows the `web` address, for a browser on the device |
+| A release build on Android, macOS, Linux or Windows | Preview runs the project's pages in its interpreter. `dartvel dev` compiles `lib/` to dart_eval bytecode against the declarations Preview bridges and serves it at `/_dartvel/dev-client/program` behind the pairing token and pinned key; every save sends new bytecode and the page reloads in place |
+| A profile build, or a link with no pairing | Preview shows the `web` address, for a browser on the device |
 
 Preview reads a link before it acts on it. A web address that is not http or
 https is refused, because it is loaded into the app. The pairing is parsed as
@@ -14855,9 +14856,20 @@ without a development build. Checking the project's plugins against the
 paired device's binding manifest before attaching, with `DV-DEVCLIENT-002`, is
 designed and not built.
 
+The interpreter is dart_eval with flutter_eval's Flutter bridges and
+generated bridges for `DVBox`, `DVText`, the `DVModifier` chain, signals and
+`DV.run()`. Before it compiles, `dartvel dev` refuses a project that imports a
+package or `dart:` library Preview does not bridge, naming each one and the
+file that imports it, and a Preview whose bridges digest differs from its own.
+A page that throws shows the error in Preview; Preview does not stop.
+Interpreted pages run about six times slower than compiled ones (measured in
+docs/proposals/2026-09-dartvel-preview.md, section 5a). The interpreter does
+not yet run typed navigation, `DV.*` services, backend calls, data models,
+forms, media constructors or class-based pages.
+
 Not built yet: Preview on an iPhone (iOS runs a debug build only under a
-debugger, and a store build cannot run downloaded code, so the plan is page
-bundles and the web build there); Preview on TV and embedded targets; a
+debugger, and App Review rule 2.5.2 limits downloaded code, so the plan is
+page bundles and the web build there); Preview on TV and embedded targets; a
 Preview in any store; and a way back from a project to Preview's own screen
 other than starting Preview again.
 
