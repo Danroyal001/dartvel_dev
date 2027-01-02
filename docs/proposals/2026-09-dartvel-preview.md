@@ -226,6 +226,10 @@ Adding `import 'dart:ffi'` gave the refusal naming both files, and Preview kept
 running; removing it brought the page back
 ([interp-linux-refused.png](2026-09-dartvel-preview/interp-linux-refused.png)).
 
+Android: `dartvel build android --no-tree-shake-icons` makes a signed release
+APK with the interpreter in it. It has not run on a phone or an emulator yet:
+the build server has no KVM, and an unaccelerated emulator did not boot.
+
 ### What does not run yet
 
 - Typed navigation (`DVRoutes`, `context.go`) between interpreted pages. Preview
