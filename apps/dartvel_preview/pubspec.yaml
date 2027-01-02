@@ -39,6 +39,10 @@ flutter:
   uses-material-design: true
 
 dartvel:
+  # The id the Android and Linux builds already carry. Stores tie an app to
+  # it for good.
+  app:
+    id: dev.dartvel.dartvel_preview
   pagesDir: lib/pages
   plugins: []
   ota: false
