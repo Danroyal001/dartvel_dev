@@ -22,11 +22,17 @@ dependencies:
   jni: ^1.0.3
   # The frame a web build of a project is shown in, in a browser.
   web: ^1.0.0
+  # The interpreter a release build runs a project with: Dart source
+  # compiled to bytecode by `dartvel dev`, run here (BSD-3).
+  dart_eval: ^1.0.2
+  flutter_eval: ^1.0.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   lints: ^4.0.0
+  # The digest tool/export_preview_bindings.dart stamps on the bridges.
+  crypto: ^3.0.3
   dartvel_cli: ^0.10.0
 
 flutter:
