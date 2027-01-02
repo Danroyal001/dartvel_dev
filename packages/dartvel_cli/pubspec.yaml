@@ -49,6 +49,9 @@ dependencies:
   # is absent (`dart pub global activate`). 14.7 is the release the Rust
   # port in rust/ was made from.
   analyzer: ^14.7.0
+  # Compiles a project for a release build of Dartvel Preview: Dart source to
+  # the bytecode Preview's interpreter runs (devclient/preview_program.dart).
+  dart_eval: ^1.0.2
   # The .dv compiler reads tokens from the raw scanner: on .dv input (no
   # semicolons, new syntax) the parser's error recovery rewrites the stream.
   _fe_analyzer_shared: ">=111.0.0 <200.0.0"

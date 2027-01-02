@@ -1,7 +1,7 @@
 # Dartvel Preview — Proposal
 
-**Status: Draft 2026-09-30. Section 5 (the first slice) is built; the rest is
-planned.** On approval the design folds into the Dev Client section of
+**Status: Draft 2026-09-30, updated 2027-01-02. Section 5 (the first slice)
+and section 5a (the interpreter) are built; the rest is planned.** On approval the design folds into the Dev Client section of
 NEW_SPEC.md, where a "Dartvel Preview" subsection already describes what the
 first slice does.
 
@@ -16,8 +16,11 @@ written from the request and from what the code does today.
 It also reverses a line in the specification. The Dev Client section listed "a
 store-hosted universal shell like Expo Go" as deliberately absent, and the
 Cloud section listed "a Cloud-hosted universal dev shell". The reason given,
-store review, still holds for one thing: a store build cannot run code it
-downloads. Section 4 keeps that line and moves everything else inside it.
+store review, was read at first as "a store build cannot run code it
+downloads". Section 5a replaces that reading: a release build cannot load new
+machine code, but it can interpret a project's pages, and that is what Preview
+now does. Apple's rule 2.5.2 still stands in the way of an iOS store build
+(section 4).
 
 ## 2. What exists already
 
@@ -65,6 +68,7 @@ There are three carriers, because no single one reaches every platform:
 | Carrier | What travels | Where it works | Limit |
 |---|---|---|---|
 | Code, by attach | The project's Dart and assets, compiled on the developer's machine | Debug builds on Android, iOS (under a debugger), macOS, Linux, Windows | Native plugins must already be in Preview; no store build may do it |
+| Code, interpreted | The project's pages as dart_eval bytecode, compiled by `dartvel dev` | Release builds on Android, Linux, macOS, Windows (section 5a) | Only what Preview bridges; slower than compiled code |
 | Web build | An http address on the LAN | Any browser, and any Preview as a fallback | It is the web build, not the native one |
 | Page bundles | Signed Studio page documents, which are data | Any build, store builds included | Only Studio pages, not code |
 
@@ -93,11 +97,13 @@ out, since on a phone it names the phone.
 
 Distribution follows the store gate. A development build of Preview goes out
 through internal tracks (Play internal testing, TestFlight, Firebase App
-Distribution) or as a direct download, never a public listing. A store build
-of Preview is possible and useful, and it runs no downloaded code: web builds
-and page bundles only.
+Distribution) or as a direct download, never a public listing. A release
+build of Preview is the one to list: on Android and desktops it interprets a
+project's pages (section 5a). On iOS a store build would be limited to web
+builds and page bundles, because of rule 2.5.2; the interpreter is not built
+or tried there.
 
-## 5. The first slice (this change)
+## 5. The first slice
 
 - `DVPreviewAppLink` in dartvel_core: the link format, and the checks Preview
   makes before acting on one. Refuses a web address that is not http or https
@@ -140,6 +146,105 @@ it went to its frame page and showed that web build under a back bar
 One thing the run found: the Linux tunnel needs GIO's TLS module
 (`glib-networking`), and without it says so and retries.
 
+## 5a. The interpreter (2027-01-02)
+
+Section 5 needs a development build of Preview, which no store will list. This
+slice makes a release build run a project's pages, as Expo Go runs a
+project's JavaScript.
+
+### Choosing the interpreter
+
+A release Flutter build is compiled ahead of time and has no Dart VM that
+can load new code. Four ways to run code anyway were checked in their own
+code and docs (native code may only be Dart or Rust):
+
+| Option | What it is | Verdict |
+|---|---|---|
+| **dart_eval 1.0.2 + flutter_eval 1.0.1** | Compiles Dart source to its own bytecode (EVC) on the developer's machine; a runtime written in Dart runs it on the device. flutter_eval bridges about 410 Flutter classes. BSD-3 licence. | **Chosen.** Works on Flutter 3.50.2 and Dart 3.14.2, including primary constructors, dot shorthands, records and patterns (checked). The compiler runs inside `dartvel dev`, so the device gets bytecode, not source. |
+| Dart VM dynamic modules (`dart2bytecode`, `loadDynamicModule`) | The Dart team's own bytecode interpreter in the VM | Not usable yet. The stock Flutter 3.50.2 release engine says "Loading of dynamic modules is not supported."; it needs a custom engine built with `dart_dynamic_modules`. A possible faster path later. |
+| d4rt 0.2.6 | Walks the analyzer's syntax tree on the device | Ships the analyzer to the device and interprets the tree, so slower to start and larger. |
+| hetu_script, rfw | A different scripting language; remote widgets as data | Neither runs a project's Dart as written. |
+
+### How it works
+
+- Preview carries dart_eval's runtime, flutter_eval's Flutter bridges and
+  bridges for Dartvel's primitives: `DVBox` (list, row, stack, grid, wrap),
+  `DVText`, the `DVModifier` chain (52 steps: padding, colours, type, size,
+  shadow, taps, tooltip, semantics and more), `DVAlign`, signals
+  (`signal`, `context.signal`, `DVSignal`) and `DV.run()`. The Dartvel
+  bridges are generated from dartvel_flutter's source by
+  `tool/preview_bridges.dart`.
+- `tool/export_preview_bindings.dart` exports the same declarations to
+  dartvel_cli with a digest. `dartvel dev` compiles against exactly what the
+  build carries, and a Preview whose digest differs is told to update.
+- `dartvel dev` serves `/_dartvel/dev-client/program` on the pairing server,
+  behind the run's token and the pinned TLS key. It compiles `lib/` (less the
+  backend and the generated runtime, keeping each page's generated body) in
+  another isolate when a source changes, and answers long polls with the new
+  bytecode.
+- In Preview, a link that pairs opens `/run` in a release build. Each new
+  program replaces the running one on the same page.
+- What Preview cannot run is refused before it starts: a package or `dart:`
+  library it does not bridge is named with the file that imports it, with the
+  advice to make a development build. A page that throws shows the error in
+  place. Preview does not crash.
+
+### Speed
+
+Measured with the same code both ways, AOT-compiled Dart and dart_eval
+interpreting it:
+
+| Benchmark | Native | Interpreted | Slower by |
+|---|---|---|---|
+| fib(24), CPU | 441 µs | 17,740 µs | 40x |
+| lists, CPU | 33.3 ms | 330.5 ms | 9.9x |
+| strings, CPU | 3.9 ms | 23.7 ms | 6.1x |
+| maps, CPU | 25.5 ms | 168.5 ms | 6.6x |
+| A 60-row Dartvel products screen, page function per frame | 0.25 ms | 1.46 ms | 5.8x |
+| The same screen, Flutter's build phase per frame | 8.2 ms | 11.4 ms | 1.4x |
+
+The screen numbers are medians over 300 frames of a Linux release build
+under Xvfb (software rendering, so whole-frame times are not meaningful and
+are left out). The page's own Dart runs about 6 times slower; the frame's
+build phase, where Flutter's own code does most of the work, about 1.4 times.
+That is enough for previewing screens, and not a way to ship an app.
+
+Compiling the fresh project in `dartvel dev` took 5.6 s the first time and
+1.1 s after (769 KB of bytecode).
+
+### What was run
+
+On 2027-01-02, on Linux under Xvfb with the release build of Preview and a
+fresh `dartvel create` project running `dartvel dev`: the Preview link was
+pasted and opened, and the project's page ran
+([interp-linux-running.png](2026-09-dartvel-preview/interp-linux-running.png)).
+An edit was saved at 18:19:56 and the new page was on screen at 18:20:10
+([interp-linux-reloaded.png](2026-09-dartvel-preview/interp-linux-reloaded.png)).
+A signal-backed counter counted three clicks
+([interp-linux-taps.png](2026-09-dartvel-preview/interp-linux-taps.png)).
+Adding `import 'dart:ffi'` gave the refusal naming both files, and Preview kept
+running; removing it brought the page back
+([interp-linux-refused.png](2026-09-dartvel-preview/interp-linux-refused.png)).
+
+Android: `dartvel build android --no-tree-shake-icons` makes a signed release
+APK with the interpreter in it. It has not run on a phone or an emulator yet:
+the build server has no KVM, and an unaccelerated emulator did not boot.
+
+### What does not run yet
+
+- Typed navigation (`DVRoutes`, `context.go`) between interpreted pages. Preview
+  lists the project's pages in a drawer instead.
+- `DV.*` services (Auth, Platform, Cache, Notifications and the rest),
+  backend function calls, data models and `Model.Form`.
+- `DVBox` media, image, camera and scrollable-list constructors, input,
+  drag and drop, gestures other than taps.
+- Class-based pages and layouts, and packages outside Flutter and Dartvel.
+- Material in Preview is Flutter's own, not `material_ui`.
+- iOS. A web build of Preview does not interpret; it frames the web build as
+  before.
+- A Preview release build needs `--no-tree-shake-icons`, because the Flutter
+  bridges build `IconData` at run time.
+
 
 ## 6. Security
 
@@ -150,8 +255,11 @@ keeps that bounded:
 - **Only the developer's own server can pair.** The link carries the key and
   the token; the tunnel pins TLS to the key and the server refuses anything
   without the token. Both are new each run of `dartvel dev`.
-- **Nothing runs from a store build.** Code arrives only by attach, which
-  needs a debug build, which `DV-DEVCLIENT-003` keeps off public tracks.
+- **A release build runs only interpreted pages.** Code arrives there only as
+  dart_eval bytecode, which can reach nothing Preview does not bridge: no
+  `dart:io`, no `dart:ffi`, no plugin. Compiled code still arrives only by
+  attach, which needs a debug build, which `DV-DEVCLIENT-003` keeps off
+  public tracks.
 - **Preview asks for nothing.** Its own manifest requests only network access,
   so a project it runs has Preview's permissions, not the ones a project
   might declare. A project that needs the camera needs its own development
@@ -170,10 +278,12 @@ keeps that bounded:
    into Preview's own program.
 3. The `dartvel-preview` intent filter on Android and the scheme on iOS, and
    recent projects kept on the device.
-4. A store build of Preview for iOS and Android that opens web builds and page
-   bundles.
-5. Preview for TV and embedded targets, as their development builds land.
-6. CI: the Linux pairing check run against Preview with another project, as
+4. Bridge more of Dartvel for the interpreter, in the order projects need
+   it: typed navigation, `DV.Platform`, backend function calls, data models
+   and forms, then images and input (section 5a lists the gaps).
+5. A store build of Preview for iOS that opens web builds and page bundles.
+6. Preview for TV and embedded targets, as their development builds land.
+7. CI: the Linux pairing check run against Preview with another project, as
    `tool/ci/linux_dev_client_check.dart` does for the example.
 
 ## 8. Open questions

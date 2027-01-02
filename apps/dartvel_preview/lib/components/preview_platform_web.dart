@@ -9,6 +9,10 @@ bool get previewRunsCode => false;
 
 bool get previewShowsWeb => true;
 
+/// A browser build frames the web build instead: the program endpoint is
+/// pinned TLS, which a browser cannot do.
+bool get previewInterprets => false;
+
 Future<String> previewPair(Uri pairing) async =>
     'A browser cannot run a project\'s code through pairing. Open its web '
     'build instead.';

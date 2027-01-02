@@ -16,6 +16,8 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:dartvel_core/dartvel.dart';
@@ -24,6 +26,7 @@ import 'package:path/path.dart' as p;
 import '../graph/project_graph.dart';
 import '../utils/lan_address.dart';
 import 'dev_client_project.dart';
+import 'preview_program.dart';
 
 class DVDevClientBundleServer {
   DVDevClientBundleServer._(
@@ -33,6 +36,7 @@ class DVDevClientBundleServer {
     this._signer,
     this._branch,
     this._onDevice,
+    this._programWait,
   );
 
   final HttpServer _server;
@@ -40,6 +44,7 @@ class DVDevClientBundleServer {
   final String _branch;
   final DVDevClientSigner _signer;
   final void Function(DVDevClientDevice device)? _onDevice;
+  final Duration _programWait;
 
   /// Local connections waiting for their device to open a stream, by id.
   final Map<int, Socket> _waitingStreams = <int, Socket>{};
@@ -65,6 +70,7 @@ class DVDevClientBundleServer {
     int port = 8787,
     String? advertisedHost,
     void Function(DVDevClientDevice device)? onDevice,
+    Duration programWait = const Duration(seconds: 25),
   }) async {
     final DVDevClientSigner signer = DVDevClientSigner.generate();
     final HttpServer server = await HttpServer.bindSecure(
@@ -86,6 +92,7 @@ class DVDevClientBundleServer {
       signer,
       branch,
       onDevice,
+      programWait,
     );
     server.listen(bundles._handle);
     return bundles;
@@ -118,6 +125,10 @@ class DVDevClientBundleServer {
     final HttpResponse response = request.response;
     if (request.uri.path == dvDevClientGraphPath) {
       await _graph(request);
+      return;
+    }
+    if (request.uri.path == dvDevClientProgramPath) {
+      await _program(request);
       return;
     }
     try {
@@ -188,6 +199,87 @@ class DVDevClientBundleServer {
     } finally {
       await response.close();
     }
+  }
+
+  String? _programDigest;
+  int _programSequence = 0;
+  Future<DVPreviewBuild>? _programBuild;
+
+  /// The project's pages as bytecode, for a release build of Dartvel
+  /// Preview (see preview_program.dart).
+  ///
+  /// Read at request time like the bundle: the sources are digested on every
+  /// request and compiled once per change, in another isolate so a compile
+  /// never holds up a tunnel. `?after=` is the sequence the device already
+  /// runs; the answer waits until the sources move past it, which is how a
+  /// save reaches the device without it polling, and 204 when the wait runs
+  /// out with nothing changed.
+  Future<void> _program(HttpRequest request) async {
+    final HttpResponse response = request.response;
+    try {
+      if (!_authorized(request)) {
+        response.statusCode = HttpStatus.unauthorized;
+        response.write('Not paired with this dev server.');
+        return;
+      }
+      final String? bridges = request.uri.queryParameters['bridges'];
+      final int? after =
+          int.tryParse(request.uri.queryParameters['after'] ?? '');
+      if (bridges != null && bridges != dvPreviewBridgesDigest) {
+        response.headers.contentType = ContentType.json;
+        response.write(jsonEncode(
+            dvCompilePreviewProgram(_root, previewBridges: bridges)
+                .toJson(sequence: _programSequence)));
+        return;
+      }
+      final DateTime deadline = DateTime.now().add(_programWait);
+      while (true) {
+        final String digest = _uiSourceDigest();
+        if (digest != _programDigest) {
+          _programDigest = digest;
+          _programSequence++;
+          _programBuild = _compileElsewhere(_root)..ignore();
+        }
+        if (after == null || after != _programSequence) break;
+        if (DateTime.now().isAfter(deadline)) {
+          response.statusCode = HttpStatus.noContent;
+          return;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      final int sequence = _programSequence;
+      final DVPreviewBuild build = await _programBuild!;
+      response.headers.contentType = ContentType.json;
+      response.headers.set('cache-control', 'no-store');
+      response.write(jsonEncode(build.toJson(sequence: sequence)));
+    } on Object catch (error) {
+      response.statusCode = HttpStatus.internalServerError;
+      response.write('The program could not be compiled: $error');
+    } finally {
+      await response.close();
+    }
+  }
+
+  /// A digest of every Dart file under lib/ and the pubspec, by path and
+  /// content: what the program is compiled from.
+  String _uiSourceDigest() {
+    final List<File> files = <File>[
+      File(p.join(_root, 'pubspec.yaml')),
+      ...<Directory>[Directory(p.join(_root, 'lib'))]
+          .where((Directory lib) => lib.existsSync())
+          .expand((Directory lib) =>
+              lib.listSync(recursive: true, followLinks: false))
+          .whereType<File>()
+          .where((File file) => file.path.endsWith('.dart')),
+    ]..sort((File a, File b) => a.path.compareTo(b.path));
+    final BytesBuilder bytes = BytesBuilder(copy: false);
+    for (final File file in files) {
+      if (!file.existsSync()) continue;
+      bytes
+        ..add(utf8.encode(file.path))
+        ..add(file.readAsBytesSync());
+    }
+    return sha256.convert(bytes.takeBytes()).toString();
   }
 
   /// The project graph `dartvel inspect --json` answers, built from the
@@ -490,3 +582,13 @@ class DVDevClientDevice {
     if (!_closed.isCompleted) _closed.complete();
   }
 }
+
+/// Compiles for Preview in another isolate. Top-level so the closure carries
+/// nothing but the root; any failure comes back as a refusal.
+Future<DVPreviewBuild> _compileElsewhere(String root) => Isolate.run(() {
+      try {
+        return dvCompilePreviewProgram(root);
+      } on Object catch (error) {
+        return DVPreviewRefused('The program could not be compiled: $error');
+      }
+    });

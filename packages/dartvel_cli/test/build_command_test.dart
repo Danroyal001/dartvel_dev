@@ -30,6 +30,26 @@ void main() {
       expect(device, contains('--no-codesign'));
     });
 
+    test('--no-tree-shake-icons reaches Flutter, whose release default shakes', () {
+      // Flutter tree shakes icon fonts in every release build unless told
+      // not to, so saying nothing when the flag is off built a shaken font
+      // anyway, and an app that makes IconData at run time (an interpreter's
+      // bridges) failed the build it had asked to keep whole.
+      final off = resolveFlutterBuildArguments(
+        platform: 'android',
+        buildMode: '--release',
+        treeShakeIcons: false,
+      );
+      expect(off, contains('--no-tree-shake-icons'));
+      expect(off, isNot(contains('--tree-shake-icons')));
+
+      final unsaid = resolveFlutterBuildArguments(
+        platform: 'android',
+        buildMode: '--release',
+      );
+      expect(unsaid.where((String a) => a.contains('tree-shake-icons')), isEmpty);
+    });
+
     test('uses supported web flags for current Flutter SDKs', () {
       final args = resolveFlutterBuildArguments(
         platform: 'web',

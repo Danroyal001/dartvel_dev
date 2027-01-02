@@ -1211,7 +1211,7 @@ class BuildCommand extends Command<void> {
     String? buildNumber,
     String? buildName,
     bool obfuscate = false,
-    bool treeShakeIcons = false,
+    bool? treeShakeIcons,
     bool simulator = false,
     Duration? timeout,
     String? deviceProfile,
@@ -1258,7 +1258,7 @@ class BuildCommand extends Command<void> {
     String? buildNumber,
     String? buildName,
     bool obfuscate = false,
-    bool treeShakeIcons = false,
+    bool? treeShakeIcons,
     bool simulator = false,
     Duration? timeout,
     String? deviceProfile,
@@ -7091,7 +7091,7 @@ List<String> resolveFlutterBuildArguments({
   String? buildNumber,
   String? buildName,
   bool obfuscate = false,
-  bool treeShakeIcons = false,
+  bool? treeShakeIcons,
   String? deviceProfile,
   DVImageVariants? imageVariants,
   bool simulator = false,
@@ -7133,8 +7133,12 @@ List<String> resolveFlutterBuildArguments({
     args.addAll(<String>['--split-debug-info', 'build/debug-info']);
   }
 
-  if (treeShakeIcons) {
+  // Both ways, because Flutter shakes icon fonts in a release build unless
+  // told not to: saying nothing for false built a shaken font anyway.
+  if (treeShakeIcons == true) {
     args.add('--tree-shake-icons');
+  } else if (treeShakeIcons == false) {
+    args.add('--no-tree-shake-icons');
   }
 
   // The selected device profile, for DVDeviceProfiles.selected: display

@@ -213,10 +213,14 @@ Widget _vsExpoPage(BuildContext context) => const SiteScroll(<Widget>[
             'it comes from Google Play. On an iPhone, Expo has you run '
             '`npx eas-cli@latest go` and install the result through '
             'TestFlight, which needs an Apple Developer Program '
-            'subscription. Dartvel Preview does the same on Android and '
-            'desktops, built from source and in no store yet, and a '
-            'physical iPhone pairs only when the app is started from '
-            'Xcode or `flutter run`.',
+            'subscription. A release build of Dartvel Preview runs a '
+            "project's pages with no build of your own on Android and "
+            'desktops, through an interpreter: about six times slower than '
+            'compiled code, and without navigation, DV services, backend '
+            'calls or data models yet. It is built from source and in no '
+            'store yet, and it does not run on an iPhone, where a '
+            'development build pairs when it is started from Xcode or '
+            '`flutter run`.',
         '`eas deploy` puts API routes on Expo Hosting after `npx expo '
             'export --platform web`, and Hosting has a free plan. '
             "Dartvel's web-server binary runs on a machine you "

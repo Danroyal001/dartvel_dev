@@ -25,3 +25,6 @@ Thumbs.db
 /.dartvel/
 /.dart_tool/dartvel_backend.g.dart
 /.dart_tool/dartvel_backend_routes.g.dart
+
+# flutter_eval.json, downloaded by tool/preview_bridges.dart.
+/.dart_eval/bindings/

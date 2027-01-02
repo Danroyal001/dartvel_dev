@@ -39,6 +39,28 @@ void main() {
       expect(d.url, pairingLink());
     });
 
+    test('a release build runs the code in its interpreter', () {
+      final PreviewDecision d = previewDecide(both,
+          runsCode: false, showsWeb: false, interprets: true);
+      expect(d.action, PreviewAction.interpret);
+      expect(d.url, pairingLink());
+    });
+
+    test('a development build still pairs, with every plugin it carries', () {
+      final PreviewDecision d = previewDecide(both,
+          runsCode: true, showsWeb: false, interprets: true);
+      expect(d.action, PreviewAction.pair);
+    });
+
+    test('an interpreter with only a web address opens the web build', () {
+      final PreviewDecision d = previewDecide(
+          DVPreviewAppLink(web: Uri.parse('http://192.168.1.20:5000')),
+          runsCode: false,
+          showsWeb: false,
+          interprets: true);
+      expect(d.action, PreviewAction.openInBrowser);
+    });
+
     test('a browser shows the web build inside Preview', () {
       final PreviewDecision d =
           previewDecide(both, runsCode: false, showsWeb: true);
@@ -117,12 +139,29 @@ void main() {
 
     testWidgets('a release build shows the web address to copy',
         (WidgetTester tester) async {
-      await pump(tester, const PreviewOpenPanel(runsCode: false, showsWeb: false));
+      await pump(tester, const PreviewOpenPanel(runsCode: false, showsWeb: false, interprets: false));
       await tester.enterText(find.byType(TextField), both.toString());
       await tester.tap(find.text('Open'));
       await tester.pump();
       expect(find.text('http://192.168.1.20:5000'), findsOneWidget);
       expect(find.byTooltip('Copy the address'), findsOneWidget);
+    });
+    testWidgets('a release build opens the project in its interpreter',
+        (WidgetTester tester) async {
+      final List<Uri> opened = <Uri>[];
+      await pump(
+        tester,
+        PreviewOpenPanel(
+          runsCode: false,
+          showsWeb: false,
+          interprets: true,
+          interpret: opened.add,
+        ),
+      );
+      await tester.enterText(find.byType(TextField), both.toString());
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      expect(opened, <Uri>[pairingLink()]);
     });
   });
 }

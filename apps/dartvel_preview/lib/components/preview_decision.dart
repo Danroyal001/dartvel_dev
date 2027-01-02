@@ -9,6 +9,10 @@ enum PreviewAction {
   /// app into the project's code.
   pair,
 
+  /// Fetch the project's pages as bytecode from dartvel dev and run them in
+  /// this build's interpreter: how a release build runs a project.
+  interpret,
+
   /// Show the project's web build inside Preview.
   showWeb,
 
@@ -29,9 +33,15 @@ PreviewDecision previewDecide(
   DVPreviewAppLink link, {
   required bool runsCode,
   required bool showsWeb,
+  bool interprets = false,
 }) {
+  // A development build carries every plugin it was built with, so pairing
+  // runs more of a project than the interpreter can.
   if (link.canRunCode && runsCode) {
     return PreviewDecision(PreviewAction.pair, url: link.pairing);
+  }
+  if (link.canRunCode && interprets) {
+    return PreviewDecision(PreviewAction.interpret, url: link.pairing);
   }
   if (link.canOpenWeb && showsWeb) {
     return PreviewDecision(PreviewAction.showWeb, url: link.web);

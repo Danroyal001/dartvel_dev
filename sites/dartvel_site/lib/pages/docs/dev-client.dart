@@ -72,24 +72,33 @@ Widget _docsDevClientPage(BuildContext context) => const DocsArticle(
                 'every platform Dartvel builds for.'),
             DocsShell(<String>[
               'cd apps/dartvel_preview',
-              'dartvel build android --profile development',
-              'dartvel build linux --profile development',
+              'dartvel build android --no-tree-shake-icons',
+              'dartvel build linux --no-tree-shake-icons',
               'dartvel build web',
             ]),
             Bullets(<String>[
               '`dartvel dev` prints a Dartvel Preview code. Scan it, or paste '
                   'its link into Preview.',
-              'On Android, macOS, Linux and Windows, Preview pairs like a '
-                  'development build and `dartvel dev` restarts it into your '
-                  'project. Each save hot reloads it.',
+              'A release build of Preview, on Android, macOS, Linux or '
+                  'Windows, runs your pages in an interpreter. `dartvel dev` '
+                  'compiles them to bytecode, and each save reloads the page '
+                  'in place. Nothing of your project is built for the device.',
+              'A development build of Preview (`--profile development`) pairs '
+                  'instead, and `dartvel dev` restarts it into your compiled '
+                  'project. Each save hot reloads it, and it runs everything '
+                  'Preview was built with.',
               'In a browser, Preview opens your project\'s web build. Run '
                   '`dartvel dev -d web-server` so the code carries its '
                   'address.',
             ]),
-            DocsNote('What Preview cannot run',
-                'Preview carries the native plugins it was built with. A '
-                'project that needs another one needs its own development '
-                'build, as with Expo Go.'),
+            DocsNote('What the interpreter runs',
+                'Pages made of DVBox, DVText, the modifier chain, signals and '
+                'Flutter widgets. It does not yet run typed navigation, DV '
+                'services, backend calls, data models or other packages. A '
+                'project that uses one is told which and in which file, and '
+                'needs a development build. Interpreted pages run about six '
+                'times slower than compiled ones, which is fine for a preview '
+                'and not for shipping.'),
           ],
         ),
         DocsSection(
@@ -128,9 +137,10 @@ Widget _docsDevClientPage(BuildContext context) => const DocsArticle(
                   '`flutter run`.',
               'TV and embedded targets have no development build.',
               'A development build cannot connect to a preview environment.',
-              'Dartvel Preview is built from source and is in no store. It '
-                  'does not run on an iPhone yet, and it does not yet check a '
-                  'project\'s plugins against its own before it runs one.',
+              'Dartvel Preview is built from source and is in no store yet. '
+                  'It does not run on an iPhone yet. Its interpreter runs pages '
+                  'only, without navigation, DV services, backend calls or '
+                  'data models.',
             ]),
           ],
         ),

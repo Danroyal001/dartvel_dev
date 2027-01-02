@@ -53,6 +53,12 @@ const String dvDevClientBundlePath = '/_dartvel/dev-client/bundle';
 /// the dev menu's inspectors.
 const String dvDevClientGraphPath = '/_dartvel/dev-client/graph';
 
+/// The path a dev server serves a project's pages on as bytecode, for a
+/// release build of Dartvel Preview to interpret. `?bridges=` carries the
+/// digest of what the build bridges; `?after=<sequence>` waits up to 25 s
+/// for the next change and answers 204 when there is none.
+const String dvDevClientProgramPath = '/_dartvel/dev-client/program';
+
 /// The path a development build opens its tunnel on.
 ///
 /// The device dials out to the dev server and the dev server reaches the
